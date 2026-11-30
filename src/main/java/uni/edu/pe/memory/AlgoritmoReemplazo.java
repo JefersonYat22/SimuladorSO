@@ -1,39 +1,33 @@
 package uni.edu.pe.memory;
 
-import uni.edu.pe.model.MarcoRAM;
-import uni.edu.pe.model.Proceso;
-
-import java.util.List;
-import java.util.Map;
-
 /**
- * Interfaz Strategy para los Algoritmos de Reemplazo de Páginas Físicas en RAM
- * exigidos en la Diapositiva 8 (punto 7) y detallados en la Sesión 8 (Diapositivas 25 y 26).
+ * Algoritmos de reemplazo global de páginas sobre los marcos de usuario (4..255)
+ * según la Sesión 8 del curso: FIFO, Segunda Oportunidad, NRU y LRU.
  */
-public interface AlgoritmoReemplazo {
+public enum AlgoritmoReemplazo {
+    FIFO("FIFO", "FIFO (First-In, First-Out)"),
+    SEGUNDA_OPORTUNIDAD("Segunda Oportunidad", "Segunda Oportunidad (Second Chance / bit R)"),
+    NRU("NRU", "NRU (Not Recently Used / Clases R y M)"),
+    LRU("LRU", "LRU (Least Recently Used)");
 
-    /**
-     * Selecciona una página víctima para ser desalojada a Swap cuando la RAM está llena.
-     *
-     * @param marcos        Lista de los 256 marcos físicos de la RAM.
-     * @param tablaProcesos Mapa de procesos activos en el sistema (por PID) para acceder a sus páginas.
-     * @return PaginaVictima seleccionada con su marco y datos de control.
-     */
-    PaginaVictima seleccionarVictima(List<MarcoRAM> marcos, Map<Integer, Proceso> tablaProcesos);
+    private final String nombreCorto;
+    private final String descripcion;
 
-    /**
-     * Notifica al algoritmo que un marco acaba de ser cargado o asignado.
-     */
-    void registrarCarga(int numeroMarco);
+    AlgoritmoReemplazo(String nombreCorto, String descripcion) {
+        this.nombreCorto = nombreCorto;
+        this.descripcion = descripcion;
+    }
 
-    /**
-     * Reinicia el estado interno del algoritmo (punteros, colas, etc.).
-     */
-    void reiniciar();
+    public String getNombreCorto() {
+        return nombreCorto;
+    }
 
-    /**
-     * Retorna el nombre formal del algoritmo.
-     */
-    String getNombre();
+    public String getDescripcion() {
+        return descripcion;
+    }
+
+    @Override
+    public String toString() {
+        return nombreCorto;
+    }
 }
-
