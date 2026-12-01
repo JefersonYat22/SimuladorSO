@@ -176,6 +176,11 @@ class MotorSOTest {
             public double nextDouble() {
                 return 0.60; // En subRol (0.50 <= 0.60 < 0.75) selecciona DATA cuando probLocalidad == 0.0
             }
+
+            @Override
+            public boolean nextBoolean() {
+                return true; // Fuerza operación de escritura al acceder a DATA
+            }
         };
         MotorSO motor = new MotorSO(randomControlado);
         motor.setProbabilidadAborto(0.0);
@@ -228,6 +233,12 @@ class MotorSOTest {
         motor.ejecutarHastaTerminar(20);
         assertEquals(EstadoProceso.TERMINADO, p.getEstado());
         assertEquals(0, p.getBurstRestante());
+        assertTrue(motor.getConsolaEventosSnapshot().stream()
+                .anyMatch(l -> l.contains("Page Hit PID 2 [LECTURA]") && l.contains("TEXT)")));
+        assertTrue(motor.getConsolaEventosSnapshot().stream()
+                .anyMatch(l -> l.contains("PAGE FAULT PID 2 [ESCRITURA] pág 2 (DATA)")));
+        assertTrue(motor.getConsolaEventosSnapshot().stream()
+                .anyMatch(l -> l.contains("Page Hit PID 2 [ESCRITURA -> M=1]") && l.contains("DATA)")));
     }
 
     @Test

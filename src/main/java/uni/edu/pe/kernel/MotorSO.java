@@ -316,9 +316,11 @@ public final class MotorSO {
         accesosPendientes.remove(activo.getPid());
         cpu.registrarExitoMmu(traduccion);
         cpu.actualizarPcVirtual(acceso.nuevoPcSiHit());
+        String tipoOperacion = traduccion.escritura() ? "ESCRITURA -> M=1" : "LECTURA";
         registrarLog(String.format(
-                "Page Hit PID %d: dirVirtual=%s (p=%d, d=%d, %s) -> marco %d (dirFísica=%s).",
+                "Page Hit PID %d [%s]: dirVirtual=%s (p=%d, d=%d, %s) -> marco %d (dirFísica=%s).",
                 activo.getPid(),
+                tipoOperacion,
                 traduccion.direccionVirtualHex(),
                 traduccion.paginaVirtual(),
                 traduccion.desplazamiento(),
@@ -394,10 +396,12 @@ public final class MotorSO {
                 activo, pf.getPaginaVirtual(), tickActual);
         ioManager.encolarSwapIn(activo, duracionDiscoSwap, pf.getPaginaVirtual(), prep);
 
+        String tipoOperacion = acceso.escritura() ? "ESCRITURA" : "LECTURA";
         if (prep.huboReemplazo()) {
             registrarLog(String.format(
-                    "PAGE FAULT PID %d pág %d (%s) -> BLOQUEADO en Disco_Swap (%dt). Reemplazo %s: víctima PID %d pág %d -> marco %d%s.",
+                    "PAGE FAULT PID %d [%s] pág %d (%s) -> BLOQUEADO en Disco_Swap (%dt). Reemplazo %s: víctima PID %d pág %d -> marco %d%s.",
                     activo.getPid(),
+                    tipoOperacion,
                     pf.getPaginaVirtual(),
                     pf.getTipoSegmento().getEtiqueta(),
                     duracionDiscoSwap,
@@ -408,8 +412,9 @@ public final class MotorSO {
                     prep.swapOutRealizado() ? " [Swap-out Dirty]" : ""));
         } else {
             registrarLog(String.format(
-                    "PAGE FAULT PID %d pág %d (%s) -> BLOQUEADO en Disco_Swap (%dt). Asignado marco libre %d.",
+                    "PAGE FAULT PID %d [%s] pág %d (%s) -> BLOQUEADO en Disco_Swap (%dt). Asignado marco libre %d.",
                     activo.getPid(),
+                    tipoOperacion,
                     pf.getPaginaVirtual(),
                     pf.getTipoSegmento().getEtiqueta(),
                     duracionDiscoSwap,
