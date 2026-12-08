@@ -26,7 +26,7 @@ public final class GeneradorProcesos {
     public static final int PRIORIDAD_MIN = 1;
     public static final int PRIORIDAD_MAX = 5;
     public static final int EVENTOS_IO_MIN = 5;
-    public static final int EVENTOS_IO_MAX = 20;
+    public static final int EVENTOS_IO_MAX = 10;
     public static final int DURACION_IO_MIN = 5;
     public static final int DURACION_IO_MAX = 20;
 
@@ -100,7 +100,7 @@ public final class GeneradorProcesos {
 
     /**
      * Crea un proceso manual con valores por defecto para DATA (20%) y STACK_HEAP (25%)
-     * y genera automáticamente sus 5..20 interrupciones de E/S programadas.
+     * y genera automáticamente sus 5..10 interrupciones de E/S programadas.
      */
     public PCB crearProcesoManual(
             String nombre,
@@ -142,7 +142,7 @@ public final class GeneradorProcesos {
     }
 
     /**
-     * Genera entre 5 y 20 eventos de E/S distribuidos a lo largo de la ráfaga útil del proceso.
+     * Genera entre 5 y 10 eventos de E/S distribuidos a lo largo de la ráfaga útil del proceso.
      */
     public List<EventoIO> generarEventosIo(int burstTotal) {
         int cantidadEventos = aleatorioInclusivo(EVENTOS_IO_MIN, EVENTOS_IO_MAX);

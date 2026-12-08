@@ -94,7 +94,10 @@ class MotorSOTest {
     }
 
     @Test
-    void debeAtenderInterrupcionesDeLosCuatroPerifericosYApropiarEnSrtf() {
+    void debeAtenderInterrupcionesDeLosCincoPerifericosYApropiarEnSrtf() {
+        assertEquals(5, TipoDispositivo.dispositivosUsuario().size());
+        assertEquals(6, TipoDispositivo.values().length);
+
         MotorSO motor = new MotorSO(new Random(11L));
         motor.setProbabilidadAborto(0.0);
         motor.setDuracionDiscoSwap(1);
@@ -105,6 +108,7 @@ class MotorSOTest {
         procIo.agregarEventoIo(new EventoIO(2, TipoDispositivo.PANTALLA, 5));
         procIo.agregarEventoIo(new EventoIO(3, TipoDispositivo.DISCO_ARCHIVOS, 5));
         procIo.agregarEventoIo(new EventoIO(4, TipoDispositivo.IMPRESORA, 5));
+        procIo.agregarEventoIo(new EventoIO(5, TipoDispositivo.PUERTO_RED, 5));
 
         PCB largo = new PCB(3, "Fondo", 30, 3, 12, 20.0, 20.0);
 

@@ -55,9 +55,9 @@ La ventana principal está dividida en dos columnas con barras ajustables (`JSpl
 - **Columna Izquierda:**
   - **Panel 1 (Superior):** Control y Estados (creación de procesos, ejecución, selectores de algoritmos y contadores de estado).
   - **Panel 3 (Inferior):** CPU activa, Traductor MMU paso a paso y Consola de Interrupciones y Eventos del Kernel.
-- **Columna Derecha:**
+- **Columna Derecha** *(cada una de las 3 secciones incluye un botón **`▼ Minimizar` / `▶ Expandir`** en su barra de título para ocultar temporalmente un panel y ceder todo el espacio vertical a `Disco_Swap`, a la Matriz RAM o a la Tabla de Procesos)*:
   - **Panel 2 (Superior):** Matriz Física de RAM (`16 × 16` = `256` marcos) con colores e inspección interactiva por cursor.
-  - **Panel 4 (Medio):** Cola de Listos y colas FIFO de los `5` dispositivos (`Disco_Swap`, `Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`).
+  - **Panel 4 (Medio):** Cola de Listos, tabla FIFO prioritaria de `Disco_Swap` y colas de los `5` periféricos (`Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`, `Puerto_Red`).
   - **Panel 5 (Inferior):** Tarjetas de métricas globales en tiempo real y Tabla de Procesos (`PCB Metrics`).
 
 ---
@@ -70,14 +70,14 @@ La ventana principal está dividida en dos columnas con barras ajustables (`JSpl
   - *Tamaño ejecutable (`TEXT`):* `20` a `160` KB.
   - *Segmentos adicionales:* `% DATA` (`10%–30%`) y `% STACK_HEAP` (`15%–35%`), calculados en páginas independientes de `4 KB` sin mezclar segmentos en una misma página.
   - *Prioridad:* `1` (máxima prioridad) a `5` (mínima prioridad).
-  - *Interrupciones de E/S programadas:* `5` a `20` solicitudes repartidas durante la ráfaga útil en periféricos de usuario (`5` a `20` ticks de duración cada una).
+  - *Interrupciones de E/S programadas:* `5` a `10` solicitudes repartidas durante la ráfaga útil en periféricos de usuario (`5` a `20` ticks de duración cada una).
 - **`Crear Manual`**: Abre un cuadro de diálogo donde puedes definir manualmente:
   - *Nombre del proceso*
   - *Tamaño Ejecutable `TEXT` (`4` a `1024 KB`)*
   - *Burst Time (`1` a `200 ticks`)*
   - *Prioridad (`1` alta a `5` baja)*
   - *`% DATA` (`0%` a `100%`, defecto `20%`)* y *`% STACK/HEAP` (`0%` a `100%`, defecto `25%`)*
-  - Casilla *`Generar 5..20 eventos E/S`* (activada por defecto).
+  - Casilla *`Generar 5..10 eventos E/S`* (activada por defecto).
 - **`Encolar a NUEVO`**: Toma los procesos recién creados en bandeja y los envía a la cola de admisión del Kernel (`Job Scheduler`). En el siguiente tick pasarán a `LISTO` bajo **Paginación por Demanda Pura** (reservando todas sus páginas en `Disco_Swap`, pero ingresando con **`0` marcos ocupados en RAM**).
 
 ### B. Botones de Control de Simulación
@@ -150,7 +150,7 @@ Muestra cronológicamente cada evento relevante ocurrido en cada tick (`[Tick X]
 - **`Dispatcher: Context Switch`**: indica qué proceso entró a CPU y con qué `PC` virtual.
 - **`Page Hit PID X [LECTURA]` o `[ESCRITURA -> M=1]`**: confirma si la instrucción o acceso a datos fue de lectura o escritura y su traducción física exacta.
 - **`PAGE FAULT PID X [LECTURA/ESCRITURA] ... -> BLOQUEADO en Disco_Swap`**: informa página, segmento, latencia, el marco libre asignado o el detalle del reemplazo global (`víctima PID Y pág Z -> marco K`, añadiendo `[Swap-out Dirty]` si la víctima tenía `M = 1`).
-- **`IO_COMPLETE`**: señala cuando `Disco_Swap` o un periférico (`Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`) termina de atender al frente de su cola y devuelve el proceso a `LISTO`.
+- **`IO_COMPLETE`**: señala cuando `Disco_Swap` o un periférico (`Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`, `Puerto_Red`) termina de atender al frente de su cola y devuelve el proceso a `LISTO`.
 - **`Planificador` / `Fin de Quantum`**: muestra apropiaciones (`SRTF`, `Prioridades Apropiativo`) y vencimientos de quantum (`Round Robin`).
 - **`Reloj NRU`**: reporta cada `10` ticks cuando se reinicia `bit_R = 0` bajo la política `NRU`.
 - **`Syscall E/S`**: muestra cuando un proceso solicita un periférico y pasa a `BLOQUEADO`.
@@ -160,13 +160,12 @@ Muestra cronológicamente cada evento relevante ocurrido en cada tick (`[Tick X]
 
 ---
 
-## 2.5. Panel 4: Dispositivos de E/S, `Disco_Swap` y Cola de Listos
+## 2.5. Panel 4: `Disco_Swap`, Dispositivos de E/S y Cola de Listos
 
-Muestra en vivo las colas de atención en orden estricto **FIFO** (el proceso situado más a la izquierda es el que está siendo atendido actualmente):
-- **`Cola de Listos (CPU)`**: procesos en estado `LISTO` junto con su burst restante (ejemplo: `P7(45t), P3(22t)`).
-- **`[Disco_Swap]`**: cola de fallos de página pendientes de carga desde disco, indicando proceso, página solicitada y ticks restantes (`P2 [pag 0] (3 ticks)`).
-- **`[Teclado]`**, **`[Pantalla]`**, **`[Disco_Archivos]`**, **`[Impresora]`**: los 4 periféricos de usuario, mostrando `"Vacío"` o la lista de procesos bloqueados con sus ticks restantes (`P4 (5 ticks), P2 (9 ticks)`).
-- **Línea inferior de transferencias:** resume `Swap-in` acumulados, `Swap-out (Dirty)` realizados y páginas actualmente respaldadas en Swap (`KB`).
+Muestra en vivo las colas de atención en orden estricto **FIFO** (siempre alineadas desde el primero al frente de la cola):
+- **`Cola de Listos (N)`**: procesos en estado `LISTO` junto con su burst restante (ejemplo: `P7(45t), P3(22t)`).
+- **Tabla prioritaria `COLA FIFO DISCO_SWAP` (con scroll vertical y cabecera de estadísticas):** muestra en orden de salida cada fallo de página pendiente con las columnas **`Posición`** (`#1 ACTIVO` resaltado arriba para el proceso próximo a salir), **`PID`** (con el color del proceso en RAM), **`Proceso`**, **`Página (Seg.)`**, **`Marco Res.`** (marco físico reservado), **`Ticks Rest.`** (`restantes / total`) y **`Asignación / Reemplazo`** (`Marco libre` o víctima desalojada + `[Dirty]`), además del conteo de `Swap-in`, `Swap-out (Dirty)` y páginas totales en Swap (`KB`).
+- **Periféricos de E/S (`[Teclado]`, `[Pantalla]`, `[Disco_Archivos]`, `[Impresora]`, `[Puerto_Red]`):** los `5` periféricos de usuario con contador de procesos en cola y tooltip completo al pasar el cursor (`P4 (5 ticks), P2 (9 ticks)`).
 
 ---
 

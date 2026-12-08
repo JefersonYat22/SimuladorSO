@@ -1,9 +1,12 @@
 package uni.edu.pe.gui;
 
+import uni.edu.pe.kernel.MetricasSistema;
 import uni.edu.pe.kernel.MotorSO;
 import uni.edu.pe.memory.AlgoritmoReemplazo;
+import uni.edu.pe.model.TipoDispositivo;
 import uni.edu.pe.scheduler.AlgoritmoPlanificacion;
 
+import javax.swing.Box;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -11,11 +14,15 @@ import javax.swing.JSplitPane;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.util.Objects;
 
 /**
  * Ventana principal del Simulador de Sistema Operativo con Memoria Virtual, MMU e Interrupciones.
- * Integra los 5 paneles especificados en la Sección 7 y ejecuta el bucle por ticks en el EDT.
+ * Integra los 5 paneles especificados en la Sección 7 (con secciones derechas colapsables para
+ * priorizar Disco_Swap, Matriz RAM o Tabla PCB) y ejecuta el bucle por ticks en el EDT.
  */
 public final class VentanaPrincipal extends JFrame {
 
@@ -25,6 +32,12 @@ public final class VentanaPrincipal extends JFrame {
     private final PanelCpuYMmu panelCpuYMmu;
     private final PanelDispositivosIO panelDispositivos;
     private final PanelTablaProcesos panelTablaProcesos;
+
+    private final PanelColapsable seccionRam;
+    private final PanelColapsable seccionDispositivos;
+    private final PanelColapsable seccionTabla;
+    private final JPanel columnaDerecha;
+
     private final Timer timerSimulacion;
 
     public VentanaPrincipal(MotorSO motor) {
@@ -36,6 +49,14 @@ public final class VentanaPrincipal extends JFrame {
         this.panelCpuYMmu = new PanelCpuYMmu();
         this.panelDispositivos = new PanelDispositivosIO();
         this.panelTablaProcesos = new PanelTablaProcesos();
+
+        this.seccionRam = new PanelColapsable(
+                "PANEL 2: MATRIZ DE RAM FÍSICA (256 MARCOS x 4 KB = 1 MB)", panelMatrizRam);
+        this.seccionDispositivos = new PanelColapsable(
+                "PANEL 4: DISCO_SWAP, DISPOSITIVOS DE E/S Y COLA DE LISTOS", panelDispositivos);
+        this.seccionTabla = new PanelColapsable(
+                "PANEL 5: TABLA DE PROCESOS (PCB METRICS) Y RENDIMIENTO", panelTablaProcesos);
+        this.columnaDerecha = new JPanel(new GridBagLayout());
 
         int delayInicial = ((PanelControlEstados.OpcionVelocidad) panelControl.getCmbVelocidad()
                 .getSelectedItem()).getDelayMs();
@@ -57,29 +78,58 @@ public final class VentanaPrincipal extends JFrame {
         columnaIzquierda.add(panelCpuYMmu, BorderLayout.CENTER);
         columnaIzquierda.setPreferredSize(new Dimension(450, 820));
 
-        JSplitPane splitInferiorDerecho = new JSplitPane(
-                JSplitPane.VERTICAL_SPLIT,
-                panelDispositivos,
-                panelTablaProcesos
-        );
-        splitInferiorDerecho.setResizeWeight(0.36);
-
-        JSplitPane splitDerecho = new JSplitPane(
-                JSplitPane.VERTICAL_SPLIT,
-                panelMatrizRam,
-                splitInferiorDerecho
-        );
-        splitDerecho.setResizeWeight(0.50);
+        seccionRam.setOnEstadoCambiado(this::reconstruirColumnaDerecha);
+        seccionDispositivos.setOnEstadoCambiado(this::reconstruirColumnaDerecha);
+        seccionTabla.setOnEstadoCambiado(this::reconstruirColumnaDerecha);
+        reconstruirColumnaDerecha();
 
         JSplitPane splitPrincipal = new JSplitPane(
                 JSplitPane.HORIZONTAL_SPLIT,
                 columnaIzquierda,
-                splitDerecho
+                columnaDerecha
         );
         splitPrincipal.setResizeWeight(0.32);
 
         setLayout(new BorderLayout());
         add(splitPrincipal, BorderLayout.CENTER);
+    }
+
+    private void reconstruirColumnaDerecha() {
+        columnaDerecha.removeAll();
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.weightx = 1.0;
+        gbc.insets = new Insets(2, 2, 2, 2);
+
+        agregarSeccionDerecha(gbc, 0, seccionRam, 1.10);
+        agregarSeccionDerecha(gbc, 1, seccionDispositivos, 1.05);
+        agregarSeccionDerecha(gbc, 2, seccionTabla, 0.90);
+
+        if (!seccionRam.isExpandido() && !seccionDispositivos.isExpandido() && !seccionTabla.isExpandido()) {
+            gbc.gridy = 3;
+            gbc.weighty = 1.0;
+            gbc.fill = GridBagConstraints.BOTH;
+            columnaDerecha.add(Box.createVerticalGlue(), gbc);
+        }
+
+        columnaDerecha.revalidate();
+        columnaDerecha.repaint();
+    }
+
+    private void agregarSeccionDerecha(
+            GridBagConstraints gbc,
+            int fila,
+            PanelColapsable seccion,
+            double pesoExpandido) {
+        gbc.gridy = fila;
+        if (seccion.isExpandido()) {
+            gbc.weighty = pesoExpandido;
+            gbc.fill = GridBagConstraints.BOTH;
+        } else {
+            gbc.weighty = 0.0;
+            gbc.fill = GridBagConstraints.HORIZONTAL;
+        }
+        columnaDerecha.add(seccion, gbc);
     }
 
     private void registrarEventos() {
@@ -227,5 +277,28 @@ public final class VentanaPrincipal extends JFrame {
         panelCpuYMmu.actualizar(motor);
         panelDispositivos.actualizar(motor);
         panelTablaProcesos.actualizar(motor);
+
+        MetricasSistema m = motor.calcularMetricas();
+        int enSwapCola = motor.getIoManager().getColaSnapshot(TipoDispositivo.DISCO_SWAP).size();
+        int enPerifericos = motor.getIoManager().totalEnColasIo() - enSwapCola;
+        seccionRam.setResumenColapsado(String.format(
+                "RAM: %d/256 | Libres usuario: %d/252 | Swap: %d págs",
+                motor.getMemoryManager().getTotalMarcosOcupados(),
+                m.marcosLibresUsuario(),
+                motor.getSwapManager().getTotalPaginasEnSwap()
+        ));
+        seccionDispositivos.setResumenColapsado(String.format(
+                "Listos: %d | Disco_Swap: %d en cola | Periféricos E/S: %d",
+                motor.getCpuScheduler().cantidadListos(),
+                enSwapCola,
+                enPerifericos
+        ));
+        seccionTabla.setResumenColapsado(String.format(
+                "Terminados: %d/%d | Fallos Pág: %.1f%% | Espera: %.1f t",
+                m.procesosTerminados(),
+                m.totalProcesosUsuario(),
+                m.getTasaFallosPaginaPorcentaje(),
+                m.tiempoEsperaMedio()
+        ));
     }
 }

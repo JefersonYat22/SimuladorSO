@@ -12,8 +12,8 @@ import java.util.Objects;
 
 /**
  * Administrador del subsistema de E/S y Disco_Swap.
- * Gestiona las 5 colas FIFO independientes (Teclado, Pantalla, Disco_Archivos, Impresora y Disco_Swap)
- * y emite la lista de interrupciones IO_COMPLETE generadas en cada tick.
+ * Gestiona las 6 colas FIFO independientes (Teclado, Pantalla, Disco_Archivos, Impresora,
+ * Puerto_Red y Disco_Swap) y emite la lista de interrupciones IO_COMPLETE generadas en cada tick.
  */
 public final class IOManager {
 

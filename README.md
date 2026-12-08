@@ -24,7 +24,7 @@ Simulador académico multitarea desarrollado en **Java 21** con interfaz gráfic
 El núcleo opera de forma síncrona mediante llamadas discretas tick a tick (`MotorSO.tick()`). En cada tick se respeta la siguiente secuencia de ejecución:
 
 1. **Admisión de largo plazo (`Job Scheduler` + `Memory Manager`):** los procesos en estado `NUEVO` reservan su espacio virtual en `Disco_Swap`, inicializan su tabla de páginas ausentes y pasan a `LISTO` con **0 marcos en RAM** (*Pure Demand Paging*).
-2. **Avance de controladores de E/S y `Disco_Swap` (`IOManager`):** cada uno de los `5` dispositivos descuenta `1` tick al elemento al frente de su cola FIFO. Al llegar a `0`, levanta la interrupción **`IO_COMPLETE`**:
+2. **Avance de controladores de E/S y `Disco_Swap` (`IOManager`):** cada uno de los `6` dispositivos descuenta `1` tick al elemento al frente de su cola FIFO. Al llegar a `0`, levanta la interrupción **`IO_COMPLETE`**:
    - Si proviene de `Disco_Swap`, el `MemoryManager` completa el *Swap-in* escribiendo los `4 KB` en el marco reservado de RAM y activando `V = 1` en la PTE.
    - El proceso atendido pasa de `BLOQUEADO` a `LISTO` y vuelve a la Cola de Listos.
 3. **Re-planificación y Despacho (`CPUScheduler` + `Dispatcher`):**
@@ -191,8 +191,8 @@ El **`Dispatcher`** ejecuta el cambio de contexto sincronizado: guarda `pcVirtua
 
 ## 6. Subsistema de E/S, Interrupciones, Abortos y Terminación
 
-### 6.1. Los 5 Dispositivos con Colas FIFO (`IOManager` / `DispositivoIO`)
-- **Periféricos de usuario (4):** `Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`.
+### 6.1. Los 6 Dispositivos con Colas FIFO (`IOManager` / `DispositivoIO`)
+- **Periféricos de usuario (5):** `Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`, `Puerto_Red`.
 - **Dispositivo de memoria virtual (1):** `Disco_Swap`.
 - Cada dispositivo atiende estrictamente por orden FIFO al proceso situado al frente de su cola, descontando `1` tick por ciclo de reloj del sistema hasta levantar `IO_COMPLETE`.
 
@@ -218,8 +218,8 @@ Implementado en `GeneradorProcesos`:
 | **`% DATA`** | Aleatorio `10%` a `30%` | Editable `0%` a `100%` (defecto `20%`) |
 | **`% STACK_HEAP`** | Aleatorio `15%` a `35%` | Editable `0%` a `100%` (defecto `25%`) |
 | **Prioridad** | Aleatorio `1` (alta) a `5` (baja) | Editable `1` a `5` (defecto `2`) |
-| **Eventos de E/S programados** | `5` a `20` eventos distribuidos en `[1 .. burst - 1]` | Opcional (check activo por defecto: `5..20`) |
-| **Duración por evento de E/S** | Aleatorio `5` a `20` ticks en uno de los 4 periféricos | Aleatorio `5` a `20` ticks |
+| **Eventos de E/S programados** | `5` a `10` eventos distribuidos en `[1 .. burst - 1]` | Opcional (check activo por defecto: `5..10`) |
+| **Duración por evento de E/S** | Aleatorio `5` a `20` ticks en uno de los 5 periféricos | Aleatorio `5` a `20` ticks |
 
 **Parámetros globales por defecto del motor (`MotorSO`):**
 - Algoritmo CPU inicial: `Round Robin`, `Quantum = 4` (configurable de `1` a `25`).
@@ -247,7 +247,7 @@ La ventana principal (`VentanaPrincipal`, tema oscuro `FlatDarkLaf`) organiza la
    - Muestra proceso activo en CPU, `PC` virtual, `quantumRestante`, `%` de uso de CPU y la traducción paso a paso de la MMU (`Dirección Virtual`, `p`, `d`, `Segmento`, `Bit V` Hit/Fault, `Marco Físico` y `Dirección Física`).
    - Consola cronológica con los eventos del sistema (`[Tick X]`), incluyendo si cada *Page Hit* o *Page Fault* correspondió a **`[LECTURA]`** o **`[ESCRITURA -> M=1]`** (y detalle de reemplazos/Swap-out).
 4. **Panel 4 — Dispositivos de E/S, `Disco_Swap` y Cola de Listos (`PanelDispositivosIO`):**
-   - Visualiza en tiempo real la `Cola de Listos` y las `5` colas FIFO (`Disco_Swap`, `Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`) con los ticks restantes del proceso y totales históricos de `Swap-in`, `Swap-out (Dirty)` y páginas en Swap.
+   - Visualiza en tiempo real la `Cola de Listos` y las `6` colas FIFO (`Disco_Swap`, `Teclado`, `Pantalla`, `Disco_Archivos`, `Impresora`, `Puerto_Red`) con los ticks restantes del proceso y totales históricos de `Swap-in`, `Swap-out (Dirty)` y páginas en Swap.
 5. **Panel 5 — Tabla de Procesos y Métricas Globales (`PanelTablaProcesos`):**
    - Muestra `PID`, `Nombre`, `Estado` (`KERNEL` / `NUEVO` / `LISTO` / `EJECUTANDO` / `BLOQUEADO` / `TERMINADO` / `ABORTADO`), `Prioridad`, `Burst`, `%CPU`, `RAM/Págs`, `P.Faults`, `Espera`, `Turnaround` y `Detalle/Motivo`.
    - Tarjetas superiores en tiempo real (`MetricasSistema`): **Tiempo de espera medio**, **Turnaround medio**, **Tasa global de fallos de página (`%` y razón `faults/accesos`)** y conteo de **Terminados / Abortados**.
@@ -374,4 +374,4 @@ Remove-Item "target\jpackage-input" -Recurse -Force
 - **Deuda técnica registrada (por revisar posteriormente):**
   1. Si se crea un proceso **manual** con **`0% DATA` o `0% STACK_HEAP`**, el respaldo hacia `TEXT` en `MotorSO.direccionAleatoriaConFallback(...)` conserva el sorteo de escritura/lectura; en el lote estándar de 20 procesos (`DATA >= 10%`, `STACK_HEAP >= 15%`) no ocurre, y `TEXT` permanece siempre con `M = 0`.
   2. La operación de escritura (`M = 1`) actualiza los bits de la `PTE` en la `MMU` y ejecuta *Swap-out* real de los 4 KB de `MemoriaRAM` hacia `SwapManager`, sin modificar bytes simbólicos internos dentro del marco durante la instrucción.
-  3. Densidad de E/S en el lote aleatorio (`5..20` eventos sobre `10..50` ticks de burst): cumple estrictamente los parámetros base del diseño, aunque produce bloqueos frecuentes cada `~1.5` a `~2.5` ticks útiles.
+  3. Densidad de E/S en el lote aleatorio (`5..10` eventos sobre `10..50` ticks de burst, ajustada desde `5..20` para facilitar el seguimiento visual en CPU y colas).

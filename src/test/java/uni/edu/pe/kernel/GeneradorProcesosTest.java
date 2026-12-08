@@ -69,7 +69,10 @@ class GeneradorProcesosTest {
         assertEquals(80, manual.getTamTextKb());
         assertEquals(25, manual.getBurstTotal());
         assertEquals(1, manual.getPrioridad());
-        assertTrue(manual.getEventosIo().size() >= 5 && manual.getEventosIo().size() <= 20);
+        assertEquals(5, GeneradorProcesos.EVENTOS_IO_MIN);
+        assertEquals(10, GeneradorProcesos.EVENTOS_IO_MAX);
+        assertTrue(manual.getEventosIo().size() >= GeneradorProcesos.EVENTOS_IO_MIN
+                && manual.getEventosIo().size() <= GeneradorProcesos.EVENTOS_IO_MAX);
 
         generador.reiniciarContadorPid();
         assertEquals(2, generador.getSiguientePidUsuario());

@@ -58,7 +58,7 @@ public final class DialogoCrearProceso extends JDialog {
                 (int) GeneradorProcesos.PCT_DATA_MANUAL_POR_DEFECTO, 0, 100, 5));
         spnPctStackHeap = new JSpinner(new SpinnerNumberModel(
                 (int) GeneradorProcesos.PCT_STACK_HEAP_MANUAL_POR_DEFECTO, 0, 100, 5));
-        chkGenerarIo = new JCheckBox("Generar 5..20 eventos E/S", true);
+        chkGenerarIo = new JCheckBox("Generar 5..10 eventos E/S", true);
 
         formulario.add(new JLabel("Nombre del proceso:"));
         formulario.add(txtNombre);
