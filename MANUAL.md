@@ -1,48 +1,82 @@
-# Manual de Instalación y Uso — Simulador SO (Memoria Virtual, MMU e Interrupciones)
+# Manual de Instalación, Compilación y Uso — Simulador SO (Memoria Virtual, MMU e Interrupciones)
 
-Este documento describe cómo ejecutar el **Simulador de Sistema Operativo** desde el paquete portable entregado y detalla el funcionamiento completo de todos los paneles, controles, métricas y eventos visuales de la aplicación.
+Este documento integra en **Parte 1** la guía completa de instalación, portabilidad y compilación (tanto mediante el **ejecutable autocontenido `.exe` sin usar IDE ni terminal**, como **compilando desde el código fuente en IntelliJ IDEA / Maven / GitHub con JDK 21**), y en **Parte 2** el manual detallado de uso de los 5 paneles del simulador.
 
 ---
 
-# PARTE 1: Manual de Instalación y Ejecución (Versión Portable)
+# PARTE 1: Manual de Instalación, Portabilidad y Compilación
 
-El programa fue empaquetado como aplicación portable para Windows e **incluye su propio entorno de ejecución Java 21 mínimo embebido**. No es necesario instalar compiladores, Java (JDK/JRE), Maven ni ningún IDE adicional.
+Existen **dos modalidades independientes** para ejecutar y evaluar el proyecto:
+- **OPCIÓN 1 (Ejecución directa `.exe` — SIN editor de código, SIN terminal y SIN instalar compilador):** para abrir y probar el simulador de inmediato en Windows 10/11 (64 bits).
+- **OPCIÓN 2 (Desde código fuente `src` + `pom.xml` o `git clone` — CON editor/IDE IntelliJ IDEA y compilador JDK 21):** para inspeccionar las 38 clases, modificar código, descargar dependencias de Maven, compilar desde cero con `javac 21` y ejecutar las 29 pruebas unitarias.
 
-## 1.1. Requisitos del Sistema
-- **Sistema Operativo:** Windows 10 o Windows 11 (64 bits).
-- **Espacio libre en disco:** ~`80 MB` tras descomprimir.
-- **Software previo requerido:** Ninguno.
+## 1.1. ¿A qué nos referimos con «Software Portable» y por qué la Opción 1 no pide compilador?
 
-## 1.2. Paso a Paso para Descomprimir y Ejecutar
+1. **Portabilidad multiplataforma de Java:** el código fuente (`.java`) y el bytecode (`.jar`) pueden compilarse y ejecutarse en Windows, Linux o macOS teniendo instalado un **JDK/JRE 21** (ver **Opción 2**).
+2. **Aplicación «Portable» / Autocontenida para Windows (*Self-Contained App Image*):** el paquete `SimuladorSO` de la Opción 1 fue construido con las herramientas oficiales del **JDK 21 (`jdeps`, `jlink` y `jpackage`)**. No usa instalador ni modifica variables de entorno del sistema porque **lleva todo incrustado en su carpeta**:
+   - `SimuladorSO.exe`: lanzador nativo para Windows x64.
+   - `app\SimuladorSO-1.0-SNAPSHOT.jar`: el código **ya compilado a bytecode Java 21** con la dependencia visual `FlatLaf 3.5.4` empaquetada adentro.
+   - `runtime\`: una **JVM mínima recortada de Java 21** (`java.base`, `java.desktop`, `java.logging`).
 
-1. **Ubicar el archivo recibido:**
-   - Localiza el archivo comprimido entregado (por ejemplo, `SimuladorSO-Portable.zip`).
+Por ello, en Windows x64 la **Opción 1** corre con doble clic sin requerir compilador externo. En cambio, para **ver el código en un editor, auditarlo o recompilarlo con el mismo compilador (`javac 21`)**, se debe usar la **Opción 2**.
 
-2. **Descomprimir el archivo ZIP completo (Importante):**
-   - Haz **clic derecho** sobre `SimuladorSO-Portable.zip` $\rightarrow$ selecciona **"Extraer todo..."** (o *"Extract Here / Extraer aquí"* si usas WinRAR / 7-Zip).
-   - Elige una carpeta de destino (por ejemplo, el Escritorio o `Documentos\SimuladorSO`) y confirma la extracción.
-   - **Advertencia:** No hagas doble clic al archivo `.exe` desde dentro de la vista previa del `.zip` sin haber descomprimido antes; Windows bloquearía el acceso a las carpetas internas.
+---
 
-3. **Verificar el contenido de la carpeta descomprimida:**
-   Al abrir la carpeta `SimuladorSO` extraída, verás exactamente estos tres elementos juntos:
+## 1.2. OPCIÓN 1: Ejecutar Directamente con el Archivo Portable (Sin Editor de Código ni Terminal)
+
+- **Requisitos:** Windows 10 o Windows 11 (64 bits) y ~`80 MB` libres. **No requiere instalar Java, ni Maven, ni ningún IDE.**
+
+1. **Descomprimir el ZIP ejecutable completo (Obligatorio):**
+   - Haga clic derecho sobre el `.zip` de la versión ejecutable $\rightarrow$ **`Extraer todo...`** (no ejecute el `.exe` desde adentro de la vista previa del `.zip` sin extraer).
+2. **Mantener juntos los 3 elementos extraídos dentro de la carpeta `SimuladorSO`:**
    - `SimuladorSO.exe` *(ejecutable principal)*
-   - `app\` *(código compilado y tema visual FlatLaf)*
-   - `runtime\` *(entorno Java 21 embebido)*
+   - `app\` *(bytecode ya compilado + FlatLaf)*
+   - `runtime\` *(Java 21 embebido)*
+   > **Importante:** No mueva `SimuladorSO.exe` suelto a otra carpeta sin `app\` y `runtime\`.
+3. **Abrir el simulador:**
+   - Haga **doble clic** en **`SimuladorSO.exe`**.
+   - Si aparece Windows Defender SmartScreen (*«Windows protegió su PC»*, por no tener firma comercial de pago), pulse **`Más información`** $\rightarrow$ **`Ejecutar de todas formas`**.
 
-   > **Importante:** Mantén siempre `SimuladorSO.exe` acompañado de las carpetas `app\` y `runtime\` dentro de la misma carpeta. Si mueves o copias el `.exe` solo hacia otro lugar (por ejemplo, suelto en el Escritorio), el programa no podrá iniciar. Si deseas un acceso directo en el Escritorio, haz clic derecho sobre `SimuladorSO.exe` $\rightarrow$ *Enviar a $\rightarrow$ Escritorio (crear acceso directo)*.
+---
 
-4. **Ejecutar el simulador:**
-   - Haz **doble clic** sobre **`SimuladorSO.exe`**.
-   - Si aparece una ventana azul de **Windows Defender SmartScreen** (*"Windows protegió su PC"*), ocurre porque es un proyecto académico sin firma digital comercial. Haz clic en **"Más información"** y luego en **"Ejecutar de todas formas"**.
-   - Se abrirá la ventana principal del **Simulador SO - Memoria Virtual, MMU y Gestión de Interrupciones**.
+## 1.3. OPCIÓN 2: Abrir, Compilar y Ejecutar desde el Código Fuente (IntelliJ IDEA / GitHub / Maven)
 
-## 1.3. Formas Alternativas de Ejecución (Opcional)
-- **Mediante archivo `.jar` (si el equipo ya tiene Java 21 instalado):**
-  ```powershell
-  java -jar target\SimuladorSO-1.0-SNAPSHOT.jar
+### A. Requisitos Exactos a Nivel de Compilador, Dependencias y Archivos
+- **Compilador exacto requerido:** **`JDK 21` (Java Development Kit 21 LTS — `javac 21`, 64 bits)**, como *Eclipse Temurin 21*, *Microsoft OpenJDK 21* u *Oracle OpenJDK 21*. *(Versiones anteriores como Java 8, 11 o 17 no compilarán el proyecto porque `pom.xml` exige nivel 21 y el código usa `record` y expresiones `switch` con `yield`).*
+- **Gestor de dependencias:** **Apache Maven 3.8+** *(incluido automáticamente dentro de **IntelliJ IDEA**, sin instalación aparte).*
+- **Dependencias en `pom.xml` (descarga automática con Internet):**
+  - `com.formdev:flatlaf:3.5.4` (tema visual oscuro moderno sobre Swing).
+  - `org.junit.jupiter:junit-jupiter:5.11.0` (ejecución de las 29 pruebas unitarias).
+- **Archivos mínimos de código necesarios:** únicamente **`pom.xml`** + la carpeta **`src/`** (`src/main/java` y `src/test/java`) dentro de una misma carpeta raíz.
+- **IDE recomendado:** **IntelliJ IDEA Community Edition** (gratuito) o **Ultimate**, ya que trae Maven integrado y permite descargar e instalar el compilador `JDK 21` directamente desde el menú del IDE.
+
+### B. Cómo Obtener el Código Fuente (Drive o GitHub)
+- **Desde Google Drive:** descargue y descomprima el `.zip` de código fuente verificando que en la carpeta raíz estén juntos `pom.xml` y `src/`.
+- **Clonando desde GitHub:**
+  ```bash
+  git clone https://github.com/JefersonYat22/SimuladorSO.git
   ```
-- **Desde código fuente (IntelliJ IDEA o Maven con JDK 21):**
-  Abrir la carpeta del proyecto (`pom.xml`), compilar/ejecutar las pruebas con `mvn clean package` o ejecutar directamente la clase `uni.edu.pe.Main`.
+  *(O desde la pantalla inicial de IntelliJ IDEA haciendo clic en **`Get from VCS`** y pegando `https://github.com/JefersonYat22/SimuladorSO.git`).*
+
+### C. Paso a Paso en IntelliJ IDEA
+1. **Abrir el proyecto:** en IntelliJ IDEA vaya a **`File → Open...`**, seleccione la carpeta raíz que contiene **`pom.xml`** (o el propio archivo `pom.xml` $\rightarrow$ *Open as Project*) y pulse **`Trust Project`**.
+2. **Seleccionar o instalar el compilador `JDK 21` desde IntelliJ:**
+   - Abra **`File → Project Structure...`** (`Ctrl + Alt + Shift + S`) $\rightarrow$ sección **`Project`**.
+   - En **`SDK`**, elija una versión **`21`**. Si no tiene Java 21 instalado en la PC, elija **`SDK → Add SDK → Download JDK...`**, seleccione **Version: `21`** (*Eclipse Temurin* o *Microsoft OpenJDK*) y pulse **`Download`**. IntelliJ instalará el compilador automáticamente.
+   - Confirme que **`Language level`** esté en **`21`** y pulse **`OK`**.
+3. **Instalar las dependencias de `pom.xml`:**
+   - Con conexión a Internet, haga **clic derecho** sobre **`pom.xml`** $\rightarrow$ **`Maven → Reload project`** y espere unos segundos a que barra inferior termine de descargar `FlatLaf 3.5.4` y `JUnit 5.11.0`.
+4. **Compilar y correr el simulador:**
+   - Abra `src/main/java/uni/edu/pe/Main.java` y pulse el botón verde **`▶ Run 'Main.main()'`** (`Shift + F10`).
+   - *(Opcional)* Para correr las 29 pruebas automatizadas: clic derecho en `src/test/java` $\rightarrow$ **`Run 'All Tests'`**.
+
+### D. Alternativa por Terminal (sin IDE, con `JDK 21` y `Maven` en `PATH`)
+```powershell
+javac -version          # Verificar que marque 21.x.x
+mvn clean package       # Descarga dependencias, compila 38 clases, corre 29 tests y crea el .jar
+java -jar target\SimuladorSO-1.0-SNAPSHOT.jar
+```
+*(Si aparece `invalid target release: 21`, en IntelliJ verifique también `File → Settings → Build, Execution, Deployment → Build Tools → Maven → Runner → JRE: Project SDK 21`).*
 
 ---
 
