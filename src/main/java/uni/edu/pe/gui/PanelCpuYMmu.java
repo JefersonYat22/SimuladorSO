@@ -39,7 +39,7 @@ public final class PanelCpuYMmu extends JPanel {
 
         JPanel panelSuperior = new JPanel(new BorderLayout(4, 6));
 
-        lblCpuActiva = new JLabel("CPU Activa: IDLE | PC: 0x0000 | Uso CPU: 0.0%");
+        lblCpuActiva = new JLabel("CPU Activa: IDLE | PC: 0x0000");
         lblCpuActiva.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
         lblCpuActiva.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
         panelSuperior.add(lblCpuActiva, BorderLayout.NORTH);
@@ -94,19 +94,17 @@ public final class PanelCpuYMmu extends JPanel {
                     ? " | Quantum rest: " + cpu.getQuantumRestante()
                     : "";
             lblCpuActiva.setText(String.format(
-                    "CPU Activa: PID %d (%s) | PC: 0x%04X%s | Uso CPU: %.1f%%",
+                    "CPU Activa: PID %d (%s) | PC: 0x%04X%s",
                     activo.getPid(),
                     activo.getNombre(),
                     cpu.getPcVirtual(),
-                    textoQuantum,
-                    cpu.getUtilizacionPorcentaje()
+                    textoQuantum
             ));
             lblCpuActiva.setForeground(PaletaColoresSO.EXITO_VERDE);
         } else {
             lblCpuActiva.setText(String.format(
-                    "CPU Activa: IDLE (PID 0) | Tick: %d | Uso CPU: %.1f%%",
-                    motor.getTickActual(),
-                    cpu.getUtilizacionPorcentaje()
+                    "CPU Activa: IDLE (PID 0) | Tick: %d",
+                    motor.getTickActual()
             ));
             lblCpuActiva.setForeground(PaletaColoresSO.TEXTO_SECUNDARIO);
         }

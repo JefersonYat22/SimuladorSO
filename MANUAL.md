@@ -137,7 +137,7 @@ En la cabecera del Panel 2 también se muestra el resumen instantáneo: marcos t
 ## 2.4. Panel 3: CPU, Traductor MMU y Consola del Kernel
 
 ### A. CPU Activa y Recuadro `TRADUCCIÓN MMU (Hardware)`
-- **Línea de CPU:** muestra el `PID`, nombre, `PC` virtual actual en hexadecimal, `Quantum rest.` (si aplica Round Robin) y el porcentaje acumulado de utilización de CPU (`Uso CPU`). Cuando todos los procesos están esperando E/S o Swap, muestra `IDLE (PID 0)`.
+- **Línea de CPU:** muestra el `PID`, nombre, `PC` virtual actual en hexadecimal y `Quantum rest.` (si aplica Round Robin). Cuando la CPU queda libre (por ejemplo, cuando todos los procesos están esperando E/S o Swap), muestra `IDLE (PID 0)` y el tick actual.
 - **Recuadro `TRADUCCIÓN MMU`:** muestra el cálculo exacto realizado en hardware en el último acceso:
   - `Dirección Virtual` en hexadecimal y decimal, acompañada de `[LECTURA]` o `[ESCRITURA -> Dirty=1]` en los hits.
   - `Página Virtual` ($p = \lfloor \text{dir} / 4096 \rfloor$), `Offset` ($d = \text{dir} \bmod 4096$) y `Segmento` (`TEXT`, `DATA` o `STACK_HEAP`).

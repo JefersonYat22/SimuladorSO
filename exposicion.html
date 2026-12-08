@@ -296,10 +296,30 @@
     color: var(--text);
   }
 
-  .meta-value[contenteditable="true"] {
-    outline: none;
-    border-bottom: 1px dashed rgba(154,167,189,0.35);
-    padding-bottom: 2px;
+  .team-list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 3px;
+    margin-top: 2px;
+  }
+
+  .team-list li {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .team-list li::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
   }
 
   .kpi-panel {
@@ -324,10 +344,10 @@
   }
 
   .kpi-num {
-    font-size: 28px;
+    font-size: 26px;
     font-weight: 800;
     color: var(--accent);
-    line-height: 1.1;
+    line-height: 1.15;
   }
 
   .kpi-item.green .kpi-num { color: var(--green); }
@@ -944,8 +964,13 @@
 
           <div class="meta-box">
             <div class="meta-card">
-              <div class="meta-label">Integrantes (clic para editar)</div>
-              <div class="meta-value" contenteditable="true">Jeferson Vela y Equipo</div>
+              <div class="meta-label">Integrantes</div>
+              <ul class="team-list">
+                <li>Jeferson Yataco</li>
+                <li>Adrean Mayta</li>
+                <li>Manuel Cuello</li>
+                <li>Alejandro Chavez</li>
+              </ul>
             </div>
             <div class="meta-card">
               <div class="meta-label">Tecnología y Empaquetado</div>
@@ -966,16 +991,16 @@
               <div class="kpi-desc"><strong>256 marcos × 4 KB</strong> (<code>0x00000</code>–<code>0xFFFFF</code>). Marcos <code>0..3</code> fijos para Kernel y <code>4..255</code> pool global.</div>
             </div>
             <div class="kpi-item green">
-              <div class="kpi-num">6 + 4</div>
-              <div class="kpi-desc"><strong>6 modos de CPU</strong> (FCFS, SJF, SRTF, RR, Prio.) y <strong>4 reemplazos globales</strong> (FIFO, 2da Oport., NRU, LRU).</div>
+              <div class="kpi-num">6 Algoritmos</div>
+              <div class="kpi-desc"><strong>Planificación de CPU (Scheduling):</strong> FCFS, SJF, SRTF, Round Robin y Prioridades (Apropiativo y No Apropiativo).</div>
             </div>
             <div class="kpi-item amber">
               <div class="kpi-num">6 Colas</div>
               <div class="kpi-desc"><strong>Disco_Swap</strong> dedicado + <strong>5 periféricos</strong> (Teclado, Pantalla, Disco_Archivos, Impresora, Puerto_Red).</div>
             </div>
             <div class="kpi-item pink">
-              <div class="kpi-num">29 / 29</div>
-              <div class="kpi-desc"><strong>Pruebas JUnit 5</strong> aprobadas sobre 38 clases modulares y ejecutable portable Windows listo.</div>
+              <div class="kpi-num">4 Algoritmos</div>
+              <div class="kpi-desc"><strong>Reemplazo global de marcos:</strong> FIFO, Segunda Oportunidad (Bit R), NRU (4 clases R/M) y LRU.</div>
             </div>
           </div>
         </div>
