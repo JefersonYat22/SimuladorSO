@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Exposición — Simulador de Sistema Operativo (Memoria Virtual, MMU e Interrupciones)</title>
+<style>
+  :root {
+    --bg: #0f131a;
+    --bg-elev: #171d28;
+    --bg-card: #1e2636;
+    --bg-card-2: #242e42;
+    --border: #2e3b54;
+    --text: #eef2f8;
+    --muted: #9aa7bd;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --crimson: #e11d48;
+    --pink: #f472b6;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    --radius: 16px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: radial-gradient(circle at 18% 12%, #192234 0%, #0f131a 55%, #090c11 100%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  /* Barra superior de presentación */
+  .topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 54px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(15, 19, 26, 0.84);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    z-index: 100;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    font-size: 14px;
+  }
+
+  .brand-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 12px var(--accent);
+  }
+
+  .slide-pills {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .pill-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .pill-btn:hover {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
+  .pill-btn.active {
+    background: linear-gradient(135deg, rgba(56,189,248,0.2), rgba(129,140,248,0.22));
+    color: var(--text);
+    border-color: var(--accent);
+    box-shadow: 0 0 14px rgba(56,189,248,0.22);
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .icon-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .icon-btn:hover {
+    border-color: var(--accent);
+    background: var(--bg-card);
+  }
+
+  /* Contenedor principal de láminas */
+  .deck {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding-top: 54px;
+    padding-bottom: 52px;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 54px 0 52px 0;
+    padding: 20px 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    opacity: 0;
+    transform: translateX(36px) scale(0.99);
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    overflow-y: auto;
+  }
+
+  .slide.active {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .slide.prev {
+    transform: translateX(-36px) scale(0.99);
+  }
+
+  .slide-inner {
+    width: 100%;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+
+  /* Barra inferior */
+  .footer-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: 52px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(15, 19, 26, 0.9);
+    border-top: 1px solid var(--border);
+    z-index: 100;
+  }
+
+  .progress-wrap {
+    flex: 1;
+    max-width: 420px;
+    height: 6px;
+    background: #1d2535;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 0 20px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 20%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    transition: width 0.35s ease;
+  }
+
+  .nav-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .nav-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    padding: 7px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .nav-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--bg-card-2);
+  }
+
+  .nav-btn.primary {
+    background: linear-gradient(135deg, #0284c7, #4f46e5);
+    border-color: transparent;
+  }
+
+  .nav-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .hint-text {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* ================= LÁMINA 1: PORTADA ================= */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 32px;
+    align-items: center;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 18px;
+  }
+
+  .hero-title {
+    font-size: clamp(32px, 4vw, 52px);
+    line-height: 1.1;
+    font-weight: 800;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, #ffffff 10%, #bae6fd 55%, #c7d2fe 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero-sub {
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.6;
+    margin-bottom: 24px;
+    max-width: 640px;
+  }
+
+  .meta-box {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .meta-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+  }
+
+  .meta-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .meta-value {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .meta-value[contenteditable="true"] {
+    outline: none;
+    border-bottom: 1px dashed rgba(154,167,189,0.35);
+    padding-bottom: 2px;
+  }
+
+  .kpi-panel {
+    background: linear-gradient(160deg, rgba(30, 38, 54, 0.96), rgba(18, 24, 36, 0.96));
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+
+  .kpi-item {
+    background: rgba(15, 19, 26, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+  }
+
+  .kpi-num {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1.1;
+  }
+
+  .kpi-item.green .kpi-num { color: var(--green); }
+  .kpi-item.amber .kpi-num { color: var(--amber); }
+  .kpi-item.pink .kpi-num { color: var(--pink); }
+
+  .kpi-desc {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 6px;
+    line-height: 1.35;
+  }
+
+  .hero-cta-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* ================= CABECERAS DE LÁMINAS ================= */
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+  }
+
+  .section-title {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+  }
+
+  .section-subtitle {
+    color: var(--muted);
+    font-size: 13.5px;
+    margin-top: 3px;
+  }
+
+  /* ================= LÁMINA 2: DIAGRAMA INTERACTIVO DE NODOS ================= */
+  .diagram-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .diagram-stage {
+    background: linear-gradient(180deg, #151b26 0%, #111620 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    box-shadow: var(--shadow);
+  }
+
+  .diagram-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .node-step-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+
+  .diagram-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .mini-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .mini-btn:hover {
+    border-color: var(--accent);
+    background: var(--bg-card-2);
+  }
+
+  .mini-btn.accent {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: var(--accent);
+    color: #e0f2fe;
+  }
+
+  /* SVG del diagrama */
+  .flow-svg {
+    width: 100%;
+    height: auto;
+    max-height: 315px;
+    display: block;
+    user-select: none;
+  }
+
+  .svg-node {
+    cursor: pointer;
+    transition: filter 0.2s ease, opacity 0.25s ease;
+  }
+
+  .svg-node rect {
+    transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
+  }
+
+  .svg-node:hover rect {
+    filter: brightness(1.14);
+  }
+
+  .svg-node.dimmed {
+    opacity: 0.45;
+  }
+
+  .svg-node.selected rect {
+    stroke: #38bdf8 !important;
+    stroke-width: 3.5px !important;
+    filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.7));
+  }
+
+  .svg-edge {
+    stroke: #64748b;
+    stroke-width: 2;
+    fill: none;
+    transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+  }
+
+  .svg-edge.dimmed {
+    opacity: 0.25;
+  }
+
+  .svg-edge.highlighted {
+    stroke: #38bdf8;
+    stroke-width: 3;
+    stroke-dasharray: 8 5;
+    animation: flowDash 0.9s linear infinite;
+  }
+
+  @keyframes flowDash {
+    to { stroke-dashoffset: -26; }
+  }
+
+  .node-num-badge {
+    font-size: 11px;
+    font-weight: 800;
+    fill: #0f131a;
+  }
+
+  /* Panel de explicación debajo del diagrama */
+  .detail-panel {
+    background: linear-gradient(155deg, rgba(30, 38, 54, 0.96), rgba(20, 26, 38, 0.98));
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 18px 22px;
+    box-shadow: var(--shadow);
+    min-height: 225px;
+  }
+
+  .detail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .detail-title-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .detail-num {
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 15px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #0b1018;
+  }
+
+  .detail-title {
+    font-size: 19px;
+    font-weight: 800;
+  }
+
+  .detail-module-tag {
+    font-family: Consolas, ui-monospace, monospace;
+    font-size: 12px;
+    color: var(--green);
+    background: rgba(52, 211, 153, 0.1);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+    padding: 4px 10px;
+    border-radius: 8px;
+  }
+
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .detail-lead {
+    color: #d8e1f0;
+    font-size: 14px;
+    line-height: 1.55;
+    margin-bottom: 10px;
+  }
+
+  .bullet-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .bullet-list li {
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: #cbd5e1;
+    padding-left: 16px;
+    position: relative;
+  }
+
+  .bullet-list li::before {
+    content: "▸";
+    position: absolute;
+    left: 0;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .spec-box {
+    background: rgba(15, 19, 26, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+
+  .spec-box-title {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--amber);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .spec-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .spec-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid rgba(46, 59, 84, 0.55);
+    vertical-align: top;
+  }
+
+  .spec-table tr:last-child td { border-bottom: none; }
+
+  .spec-table td:first-child {
+    color: var(--muted);
+    font-weight: 600;
+    width: 44%;
+  }
+
+  .spec-table td:last-child {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* ================= LÁMINA 3: CALCULADORA MMU & SEGMENTACIÓN ================= */
+  .calc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+  }
+
+  .card h3 {
+    font-size: 17px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .slider-row {
+    margin-bottom: 12px;
+  }
+
+  .slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    margin-bottom: 5px;
+    color: #d6e0f0;
+  }
+
+  .slider-label strong {
+    color: var(--accent);
+    font-family: Consolas, monospace;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .seg-bars {
+    display: flex;
+    height: 26px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    margin: 14px 0 12px;
+  }
+
+  .seg-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #0b1018;
+    transition: width 0.25s ease;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .seg-text { background: #38bdf8; }
+  .seg-data { background: #fbbf24; }
+  .seg-sh   { background: #a78bfa; }
+
+  .mmu-formula-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .formula-tile {
+    background: rgba(15, 19, 26, 0.75);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  .formula-tile .f-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .formula-tile .f-val {
+    font-family: Consolas, monospace;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--green);
+    margin-top: 3px;
+  }
+
+  .formula-tile.phys .f-val { color: var(--accent); }
+  .formula-tile.seg .f-val { color: var(--amber); }
+
+  /* ================= LÁMINA 4: ALGORITMOS CON PESTAÑAS ================= */
+  .tabs-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--muted);
+    padding: 10px 18px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .tab-btn.active {
+    background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(129,140,248,0.22));
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .algo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+
+  .algo-grid.four {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .algo-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+
+  .algo-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    gap: 8px;
+  }
+
+  .algo-name {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--text);
+  }
+
+  .tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .tag.preempt { background: rgba(248, 113, 113, 0.16); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.35); }
+  .tag.nonpreempt { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+  .tag.quantum { background: rgba(251, 191, 36, 0.15); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.35); }
+  .tag.mem { background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35); }
+
+  .algo-card p {
+    font-size: 13px;
+    color: #cbd5e1;
+    line-height: 1.5;
+  }
+
+  .nru-classes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .nru-c {
+    background: rgba(15, 19, 26, 0.75);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+    text-align: center;
+    font-size: 11px;
+  }
+
+  .nru-c strong { display: block; color: var(--amber); font-size: 12px; }
+
+  .callout {
+    margin-top: 14px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: rgba(251, 191, 36, 0.08);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    font-size: 13px;
+    color: #fde68a;
+    line-height: 1.45;
+  }
+
+  /* ================= LÁMINA 5: ARQUITECTURA Y DEMO ================= */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 20px;
+  }
+
+  .pkg-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .pkg-card {
+    background: rgba(15, 19, 26, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+
+  .pkg-name {
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .pkg-desc {
+    font-size: 12.5px;
+    color: #cbd5e1;
+    line-height: 1.4;
+  }
+
+  .check-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .check-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13.5px;
+    color: #dbe4f3;
+    line-height: 1.45;
+  }
+
+  .check-badge {
+    width: 20px; height: 20px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: rgba(52, 211, 153, 0.16);
+    border: 1px solid var(--green);
+    color: var(--green);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    margin-top: 1px;
+  }
+
+  @media (max-width: 1020px) {
+    .hero-grid, .detail-grid, .calc-grid, .arch-grid, .algo-grid {
+      grid-template-columns: 1fr;
+    }
+    .slide { padding: 16px 18px; }
+    .slide-pills { display: none; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- Barra superior -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Simulador SO · Memoria Virtual, MMU e Interrupciones</span>
+    </div>
+
+    <nav class="slide-pills" id="slidePills">
+      <button class="pill-btn active" data-slide="0">1. Portada</button>
+      <button class="pill-btn" data-slide="1">2. Flujo Interactivo (11 Nodos)</button>
+      <button class="pill-btn" data-slide="2">3. Segmentación y MMU</button>
+      <button class="pill-btn" data-slide="3">4. Políticas CPU y Reemplazo</button>
+      <button class="pill-btn" data-slide="4">5. Arquitectura y Demo</button>
+    </nav>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="btnFullscreen" title="Pantalla completa (tecla F)">⛶ Pantalla completa</button>
+    </div>
+  </header>
+
+  <main class="deck">
+
+    <!-- ==================== LÁMINA 1: PORTADA ==================== -->
+    <section class="slide active" data-index="0">
+      <div class="slide-inner hero-grid">
+        <div>
+          <div class="eyebrow">Sistemas Operativos · Exposición de Avance</div>
+          <h1 class="hero-title">Simulador de Sistema Operativo con Memoria Virtual y MMU</h1>
+          <p class="hero-sub">
+            Arquitectura monolítica modular orientada a <strong>ticks discretos</strong> que integra
+            paginación por demanda pura, traducción de direcciones en hardware (MMU), planificación de CPU,
+            reemplazo global de marcos y gestión de interrupciones en 6 colas FIFO.
+          </p>
+
+          <div class="meta-box">
+            <div class="meta-card">
+              <div class="meta-label">Integrantes (clic para editar)</div>
+              <div class="meta-value" contenteditable="true">Jeferson Vela y Equipo</div>
+            </div>
+            <div class="meta-card">
+              <div class="meta-label">Tecnología y Empaquetado</div>
+              <div class="meta-value">Java 21 · Swing + FlatLaf · Portable .exe</div>
+            </div>
+          </div>
+
+          <div class="hero-cta-row">
+            <button class="nav-btn primary" onclick="goToSlide(1)">Recorrer el Diagrama de Procesos →</button>
+            <button class="nav-btn" onclick="goToSlide(2)">Probar Calculadora MMU</button>
+          </div>
+        </div>
+
+        <div class="kpi-panel">
+          <div class="kpi-grid">
+            <div class="kpi-item">
+              <div class="kpi-num">1 MB</div>
+              <div class="kpi-desc"><strong>256 marcos × 4 KB</strong> (<code>0x00000</code>–<code>0xFFFFF</code>). Marcos <code>0..3</code> fijos para Kernel y <code>4..255</code> pool global.</div>
+            </div>
+            <div class="kpi-item green">
+              <div class="kpi-num">6 + 4</div>
+              <div class="kpi-desc"><strong>6 modos de CPU</strong> (FCFS, SJF, SRTF, RR, Prio.) y <strong>4 reemplazos globales</strong> (FIFO, 2da Oport., NRU, LRU).</div>
+            </div>
+            <div class="kpi-item amber">
+              <div class="kpi-num">6 Colas</div>
+              <div class="kpi-desc"><strong>Disco_Swap</strong> dedicado + <strong>5 periféricos</strong> (Teclado, Pantalla, Disco_Archivos, Impresora, Puerto_Red).</div>
+            </div>
+            <div class="kpi-item pink">
+              <div class="kpi-num">29 / 29</div>
+              <div class="kpi-desc"><strong>Pruebas JUnit 5</strong> aprobadas sobre 38 clases modulares y ejecutable portable Windows listo.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LÁMINA 2: DIAGRAMA INTERACTIVO DE 11 NODOS ==================== -->
+    <section class="slide" data-index="1">
+      <div class="slide-inner diagram-layout">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Ingreso y Ciclo de Vida de un Proceso</h2>
+            <p class="section-subtitle">Haz clic en cualquier nodo del diagrama (o recórrelo paso a paso) para ver cómo lo implementamos exactamente en el simulador.</p>
+          </div>
+          <div class="diagram-controls">
+            <span class="node-step-badge" id="nodeCounterBadge">Nodo 1 de 11</span>
+            <button class="mini-btn" id="btnPrevNode">◀ Nodo anterior</button>
+            <button class="mini-btn accent" id="btnNextNode">Siguiente nodo ▶</button>
+          </div>
+        </div>
+
+        <!-- Escenario del Diagrama SVG basado en la diapositiva del curso -->
+        <div class="diagram-stage">
+          <svg class="flow-svg" viewBox="0 0 1180 355" xmlns="http://www.w3.org/2000/svg" id="processDiagramSvg">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+              </marker>
+              <marker id="arrowActive" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+              </marker>
+              <linearGradient id="schedBoxGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1e3a5f" stop-opacity="0.65" />
+                <stop offset="100%" stop-color="#0f233b" stop-opacity="0.85" />
+              </linearGradient>
+            </defs>
+
+            <!-- Caja punteada azul del subsistema de planificación/despacho (fiel a la lámina) -->
+            <rect x="650" y="72" width="224" height="196" rx="12" fill="url(#schedBoxGrad)" stroke="#475569" stroke-width="2" stroke-dasharray="7 5" />
+
+            <!-- FLECHAS (edges) con data-from y data-to -->
+            <g id="svgEdges">
+              <!-- SO -> Ingreso -->
+              <path class="svg-edge" data-from="so" data-to="ingreso" d="M 190 90 L 245 142" marker-end="url(#arrow)" />
+              <!-- Usuario -> Ingreso -->
+              <path class="svg-edge" data-from="usuario" data-to="ingreso" d="M 190 218 L 245 168" marker-end="url(#arrow)" />
+              <!-- Ingreso -> Cola Procesos -->
+              <path class="svg-edge" data-from="ingreso" data-to="cola_procesos" d="M 420 142 L 474 70" marker-end="url(#arrow)" />
+              <!-- Ingreso -> Cola Listos -->
+              <path class="svg-edge" data-from="ingreso" data-to="cola_listos" d="M 420 156 L 474 156" marker-end="url(#arrow)" />
+              <!-- Cola Listos <-> Planificador -->
+              <path class="svg-edge" data-from="cola_listos" data-to="planificador" d="M 624 146 L 672 130" marker-end="url(#arrow)" marker-start="url(#arrow)" />
+              <!-- Cola Listos -> Dispatcher -->
+              <path class="svg-edge" data-from="cola_listos" data-to="dispatcher" d="M 624 170 L 672 214" marker-end="url(#arrow)" />
+              <!-- Planificador -> Dispatcher -->
+              <path class="svg-edge" data-from="planificador" data-to="dispatcher" d="M 762 158 L 762 184" marker-end="url(#arrow)" />
+              <!-- Dispatcher <-> CPU -->
+              <path class="svg-edge" data-from="dispatcher" data-to="cpu" d="M 852 212 L 948 164" marker-end="url(#arrow)" marker-start="url(#arrow)" />
+              <!-- Dispatcher -> Cola E/S -->
+              <path class="svg-edge" data-from="dispatcher" data-to="cola_es" d="M 762 248 L 762 288" marker-end="url(#arrow)" />
+              <!-- Dispatcher -> Eventos Varios -->
+              <path class="svg-edge" data-from="dispatcher" data-to="eventos_varios" d="M 812 248 L 986 288" marker-end="url(#arrow)" />
+              <!-- CPU -> Eventos Varios -->
+              <path class="svg-edge" data-from="cpu" data-to="eventos_varios" d="M 1052 232 L 1030 288" marker-end="url(#arrow)" />
+              <!-- Cola E/S -> Señales -->
+              <path class="svg-edge" data-from="cola_es" data-to="senales" d="M 684 304 L 584 268" marker-end="url(#arrow)" />
+              <!-- Eventos Varios -> Señales -->
+              <path class="svg-edge" data-from="eventos_varios" data-to="senales" d="M 946 300 L 614 262" marker-end="url(#arrow)" />
+              <!-- Señales -> Cola Listos -->
+              <path class="svg-edge" data-from="senales" data-to="cola_listos" d="M 548 214 L 548 188" marker-end="url(#arrow)" />
+            </g>
+
+            <!-- NODOS (11 nodos fieles al diagrama del profesor) -->
+            <g id="svgNodes">
+              <!-- 1. Proceso Creado por el SO -->
+              <g class="svg-node" data-node="so">
+                <rect x="20" y="54" width="170" height="64" rx="10" fill="#4b5563" stroke="#94a3b8" stroke-width="2" />
+                <circle cx="34" cy="68" r="10" fill="#38bdf8" />
+                <text x="34" y="72" text-anchor="middle" class="node-num-badge">1</text>
+                <text x="110" y="83" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Proceso Creado</text>
+                <text x="110" y="101" text-anchor="middle" fill="#cbd5e1" font-size="12.5" font-weight="600">por el SO (PID 0 y 1)</text>
+              </g>
+
+              <!-- 2. Proceso Ingresado por USUARIO -->
+              <g class="svg-node" data-node="usuario">
+                <rect x="20" y="184" width="170" height="64" rx="10" fill="#4b5563" stroke="#94a3b8" stroke-width="2" />
+                <circle cx="34" cy="198" r="10" fill="#38bdf8" />
+                <text x="34" y="202" text-anchor="middle" class="node-num-badge">2</text>
+                <text x="110" y="213" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">Proceso Ingresado</text>
+                <text x="110" y="231" text-anchor="middle" fill="#cbd5e1" font-size="12.5" font-weight="600">por USUARIO</text>
+              </g>
+
+              <!-- 3. Módulo de creación e ingreso -->
+              <g class="svg-node" data-node="ingreso">
+                <rect x="246" y="106" width="174" height="96" rx="10" fill="#525b6a" stroke="#94a3b8" stroke-width="2" />
+                <circle cx="262" cy="122" r="10" fill="#38bdf8" />
+                <text x="262" y="126" text-anchor="middle" class="node-num-badge">3</text>
+                <text x="336" y="140" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">Módulo encargado de</text>
+                <text x="336" y="158" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">administrar creación e</text>
+                <text x="336" y="176" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="700">ingreso de procesos</text>
+                <text x="336" y="193" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="600">Job Scheduler + MemoryMgr</text>
+              </g>
+
+              <!-- 4. Cola de PROCESOS PCB -->
+              <g class="svg-node" data-node="cola_procesos">
+                <rect x="476" y="34" width="148" height="58" rx="10" fill="#702c48" stroke="#f472b6" stroke-width="2" />
+                <circle cx="491" cy="49" r="10" fill="#f472b6" />
+                <text x="491" y="53" text-anchor="middle" class="node-num-badge">4</text>
+                <text x="556" y="61" text-anchor="middle" fill="#fdf2f8" font-size="12.5" font-weight="700">Cola de PROCESOS</text>
+                <text x="556" y="79" text-anchor="middle" fill="#fbcfe8" font-size="12" font-weight="700">PCB y Tabla Págs.</text>
+              </g>
+
+              <!-- 5. Cola de Listos PCB -->
+              <g class="svg-node" data-node="cola_listos">
+                <rect x="476" y="124" width="148" height="62" rx="10" fill="#702c48" stroke="#f472b6" stroke-width="2" />
+                <circle cx="491" cy="139" r="10" fill="#f472b6" />
+                <text x="491" y="143" text-anchor="middle" class="node-num-badge">5</text>
+                <text x="556" y="152" text-anchor="middle" fill="#fdf2f8" font-size="13" font-weight="700">Cola de Listos</text>
+                <text x="556" y="170" text-anchor="middle" fill="#fbcfe8" font-size="11.5" font-weight="600">PCB (0 marcos RAM)</text>
+              </g>
+
+              <!-- 6. Módulo encargado de planificar -->
+              <g class="svg-node" data-node="planificador">
+                <rect x="674" y="96" width="176" height="62" rx="10" fill="#b91c1c" stroke="#f87171" stroke-width="2" />
+                <circle cx="690" cy="111" r="10" fill="#fde047" />
+                <text x="690" y="115" text-anchor="middle" class="node-num-badge">6</text>
+                <text x="768" y="125" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">Módulo encargado</text>
+                <text x="768" y="143" text-anchor="middle" fill="#fecaca" font-size="12.5" font-weight="700">de planificar (6)</text>
+              </g>
+
+              <!-- 7. Módulo encargado de otorgar CPU -->
+              <g class="svg-node" data-node="dispatcher">
+                <rect x="674" y="186" width="176" height="62" rx="10" fill="#b91c1c" stroke="#f87171" stroke-width="2" />
+                <circle cx="690" cy="201" r="10" fill="#fde047" />
+                <text x="690" y="205" text-anchor="middle" class="node-num-badge">7</text>
+                <text x="768" y="214" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">Módulo encargado</text>
+                <text x="768" y="232" text-anchor="middle" fill="#fecaca" font-size="12.5" font-weight="700">de otorgar CPU</text>
+              </g>
+
+              <!-- 8. CPU + MMU -->
+              <g class="svg-node" data-node="cpu">
+                <rect x="950" y="48" width="206" height="184" rx="12" fill="#d97706" stroke="#fbbf24" stroke-width="2.5" />
+                <circle cx="968" cy="66" r="11" fill="#0f131a" />
+                <text x="968" y="70" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="800">8</text>
+                <text x="1053" y="96" text-anchor="middle" fill="#0f131a" font-size="18" font-weight="900">CPU + MMU</text>
+                <text x="1053" y="120" text-anchor="middle" fill="#1e293b" font-size="12.5" font-weight="700">Ejecuta instrucciones en</text>
+                <text x="1053" y="138" text-anchor="middle" fill="#1e293b" font-size="12.5" font-weight="700">la dirección del PC</text>
+                <rect x="968" y="154" width="170" height="60" rx="8" fill="rgba(15,19,26,0.22)" />
+                <text x="1053" y="175" text-anchor="middle" fill="#0f131a" font-size="11.5" font-weight="800">Localidad 80/20 al vuelo</text>
+                <text x="1053" y="192" text-anchor="middle" fill="#0f131a" font-size="11" font-weight="700">Traduce (p, d) → Dir. Física</text>
+                <text x="1053" y="207" text-anchor="middle" fill="#0f131a" font-size="11" font-weight="700">RAM 1 MB (256 × 4 KB)</text>
+              </g>
+
+              <!-- 9. Cola de eventos E/S -->
+              <g class="svg-node" data-node="cola_es">
+                <rect x="684" y="288" width="166" height="54" rx="10" fill="#702c48" stroke="#f472b6" stroke-width="2" />
+                <circle cx="699" cy="303" r="10" fill="#f472b6" />
+                <text x="699" y="307" text-anchor="middle" class="node-num-badge">9</text>
+                <text x="774" y="313" text-anchor="middle" fill="#fdf2f8" font-size="12.5" font-weight="700">Cola de eventos E/S</text>
+                <text x="774" y="330" text-anchor="middle" fill="#fbcfe8" font-size="11" font-weight="600">5 Periféricos + Disco_Swap</text>
+              </g>
+
+              <!-- 10. Eventos de varios -->
+              <g class="svg-node" data-node="eventos_varios">
+                <rect x="946" y="288" width="210" height="54" rx="10" fill="#9f1239" stroke="#fb7185" stroke-width="2" />
+                <circle cx="961" cy="303" r="10" fill="#fda4af" />
+                <text x="961" y="307" text-anchor="middle" class="node-num-badge">10</text>
+                <text x="1058" y="313" text-anchor="middle" fill="#fff1f2" font-size="12.5" font-weight="700">Eventos varios:</text>
+                <text x="1058" y="330" text-anchor="middle" fill="#fecdd3" font-size="11" font-weight="600">TIMER, Aborts 0.5%, PageFault</text>
+              </g>
+
+              <!-- 11. Módulo encargado de administrar señales -->
+              <g class="svg-node" data-node="senales">
+                <rect x="466" y="216" width="164" height="62" rx="10" fill="#dc2626" stroke="#fca5a5" stroke-width="2" />
+                <circle cx="481" cy="231" r="10" fill="#fde047" />
+                <text x="481" y="235" text-anchor="middle" class="node-num-badge">11</text>
+                <text x="554" y="242" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">Módulo encargado de</text>
+                <text x="554" y="260" text-anchor="middle" fill="#fee2e2" font-size="12.5" font-weight="700">administrar señales</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Panel inferior dinámico: explicación del nodo seleccionado -->
+        <div class="detail-panel" id="nodeDetailPanel">
+          <!-- Rellenado dinámicamente por JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LÁMINA 3: CALCULADORA INTERACTIVA MMU Y SEGMENTACIÓN ==================== -->
+    <section class="slide" data-index="2">
+      <div class="slide-inner">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Laboratorio Interactivo: Segmentación, Páginas y MMU</h2>
+            <p class="section-subtitle">Mueve los controles en vivo durante la exposición para demostrar cómo calculamos páginas separadas y traducciones físicas.</p>
+          </div>
+        </div>
+
+        <div class="calc-grid">
+          <!-- Tarjeta 1: Segmentación por proceso -->
+          <div class="card">
+            <h3>1. Segmentación Separada de un Proceso (4 KB / página)</h3>
+            <div class="slider-row">
+              <div class="slider-label"><span>Tamaño Ejecutable (<code>TEXT</code>)</span><strong id="valTextKb">100 KB</strong></div>
+              <input type="range" id="rngTextKb" min="20" max="160" step="4" value="100" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-label"><span>Porcentaje <code>DATA</code> (rango lote 10%–30%)</span><strong id="valPctData">20%</strong></div>
+              <input type="range" id="rngPctData" min="10" max="30" step="1" value="20" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-label"><span>Porcentaje <code>STACK_HEAP</code> (rango lote 15%–35%)</span><strong id="valPctSh">30%</strong></div>
+              <input type="range" id="rngPctSh" min="15" max="35" step="1" value="30" />
+            </div>
+
+            <div class="seg-bars" id="segBars">
+              <div class="seg-bar seg-text" id="barText" style="width:66%">TEXT</div>
+              <div class="seg-bar seg-data" id="barData" style="width:13%">DATA</div>
+              <div class="seg-bar seg-sh" id="barSh" style="width:21%">STACK/HEAP</div>
+            </div>
+
+            <table class="spec-table">
+              <tr><td>Segmento TEXT (código, solo lectura)</td><td id="outText">100 KB → 25 págs (IDs 0..24)</td></tr>
+              <tr><td>Segmento DATA (variables globales)</td><td id="outData">20 KB → 5 págs (IDs 25..29)</td></tr>
+              <tr><td>Segmento STACK_HEAP (pila / dinámica)</td><td id="outSh">30 KB → 8 págs (IDs 30..37)</td></tr>
+              <tr><td>Total en Disco_Swap (sin mezclar segmentos)</td><td id="outTotal" style="color:var(--accent)">150 KB virtuales → 38 páginas (0 en RAM al inicio)</td></tr>
+            </table>
+          </div>
+
+          <!-- Tarjeta 2: Traductor MMU en vivo -->
+          <div class="card">
+            <h3>2. Traducción de Hardware en la MMU (<code>PTBR</code>)</h3>
+            <div class="slider-row">
+              <div class="slider-label"><span>Dirección Virtual solicitada por CPU</span><strong id="valDirVirt">5032 (0x13A8)</strong></div>
+              <input type="range" id="rngDirVirt" min="0" max="155644" step="4" value="5032" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-label"><span>Marco Físico asignado en RAM (usuario 4..255)</span><strong id="valMarco">Marco #42</strong></div>
+              <input type="range" id="rngMarco" min="4" max="255" step="1" value="42" />
+            </div>
+
+            <div class="mmu-formula-grid">
+              <div class="formula-tile">
+                <div class="f-label">Página Virtual (p = ⌊dir / 4096⌋)</div>
+                <div class="f-val" id="outPag">p = 1</div>
+              </div>
+              <div class="formula-tile">
+                <div class="f-label">Desplazamiento (d = dir mod 4096)</div>
+                <div class="f-val" id="outOff">d = 936 bytes</div>
+              </div>
+              <div class="formula-tile seg">
+                <div class="f-label">Segmento &amp; Bit M</div>
+                <div class="f-val" id="outSeg">TEXT (M = 0)</div>
+              </div>
+              <div class="formula-tile phys">
+                <div class="f-label">Dirección Física = (marco × 4096) + d</div>
+                <div class="f-val" id="outPhys">0x2A3A8</div>
+              </div>
+            </div>
+
+            <div class="callout" style="margin-top:14px;">
+              <strong>Regla de Localidad 80/20 al vuelo:</strong> en cada tick útil, <strong>80%</strong> lee secuencialmente <code>PC = PC + 4</code> en <code>TEXT</code>; el <strong>20%</strong> restante se divide en <strong>50% JUMP</strong> en <code>TEXT</code>, <strong>25% DATA</strong> y <strong>25% STACK_HEAP</strong> (con 50% de escritura que activa <code>M = 1</code>).
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LÁMINA 4: POLÍTICAS CPU Y REEMPLAZO GLOBAL ==================== -->
+    <section class="slide" data-index="3">
+      <div class="slide-inner">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Algoritmos Seleccionables en Vivo</h2>
+            <p class="section-subtitle">Todos los algoritmos se cambian desde los selectores de la interfaz sin reiniciar la simulación.</p>
+          </div>
+        </div>
+
+        <div class="tabs-bar">
+          <button class="tab-btn active" data-tab="cpuTab">Planificación de CPU (6 Modalidades)</button>
+          <button class="tab-btn" data-tab="memTab">Reemplazo Global de Páginas (4 Algoritmos)</button>
+        </div>
+
+        <!-- TAB CPU -->
+        <div class="tab-pane active" id="cpuTab">
+          <div class="algo-grid">
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">1. FCFS</span><span class="tag nonpreempt">No apropiativo</span></div>
+              <p>Cola FIFO estricta según orden de llegada a <code>LISTO</code>. El proceso corre hasta terminar o bloquearse por E/S o fallo de página.</p>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">2. SJF</span><span class="tag nonpreempt">No apropiativo</span></div>
+              <p>Cuando la CPU queda libre escoge al proceso con menor <code>burstRestante</code> (desempate FIFO). No desaloja al proceso en ejecución.</p>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">3. SRTF</span><span class="tag preempt">Apropiativo</span></div>
+              <p>SJF apropiativo: si llega o despierta por <code>IO_COMPLETE</code> un proceso con menor <code>burstRestante</code>, desaloja de inmediato al actual a <code>LISTO</code>.</p>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">4. Round Robin</span><span class="tag quantum">Por Quantum</span></div>
+              <p>Asigna <code>Quantum</code> configurable (<code>1..25</code>, defecto <code>4</code>). Si expira, vuelve al final de <code>LISTO</code>; si se bloquea antes, su quantum reinicia al volver.</p>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">5. Prioridades (No Aprop.)</span><span class="tag nonpreempt">No apropiativo</span></div>
+              <p>Menor valor numérico indica mayor prioridad (<code>1</code> alta a <code>5</code> baja). Evalúa prioridades solo al liberarse la CPU, empatando por FIFO.</p>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">6. Prioridades (Aprop.)</span><span class="tag preempt">Apropiativo</span></div>
+              <p>Si entra o despierta un proceso con prioridad estrictamente mayor que el activo en CPU, el <code>Dispatcher</code> realiza apropiación inmediata.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB REEMPLAZO -->
+        <div class="tab-pane" id="memTab">
+          <div class="algo-grid four">
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">1. FIFO</span><span class="tag mem">Global 4..255</span></div>
+              <p>Desaloja la página de usuario cuyo <code>timestampLlegadaRam</code> sea el más antiguo. Protege siempre los marcos Kernel <code>0..3</code> y marcos en tránsito <code>Swap-in</code>.</p>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">2. Segunda Oportunidad</span><span class="tag mem">FIFO + Bit R</span></div>
+              <p>Recorre en orden FIFO: si <code>R = 1</code>, apaga <code>R = 0</code> y actualiza <code>timestampLlegadaRam = tickActual</code> enviándola al final; si <code>R = 0</code>, la expulsa.</p>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">3. NRU (Not Recently Used)</span><span class="tag mem">4 Clases (R, M)</span></div>
+              <p>El reloj limpia <code>bit_R = 0</code> cada <code>10</code> ticks. Al llenarse la RAM elige al azar una víctima de la clase no vacía de menor numeración:</p>
+              <div class="nru-classes">
+                <div class="nru-c"><strong>Clase 0</strong>R=0, M=0</div>
+                <div class="nru-c"><strong>Clase 1</strong>R=0, M=1</div>
+                <div class="nru-c"><strong>Clase 2</strong>R=1, M=0</div>
+                <div class="nru-c"><strong>Clase 3</strong>R=1, M=1</div>
+              </div>
+            </div>
+            <div class="algo-card">
+              <div class="algo-top"><span class="algo-name">4. LRU (Least Recently Used)</span><span class="tag mem">Último Acceso</span></div>
+              <p>En cada <em>Page Hit</em> la <code>MMU</code> actualiza <code>timestampUltimoAcceso = tickActual</code>. Desaloja la página que lleva más tiempo sin ser referenciada.</p>
+            </div>
+          </div>
+
+          <div class="callout">
+            <strong>Sustento teórico (Sesión 8):</strong> <em>First Fit</em>, <em>Best Fit</em> y <em>Worst Fit</em> no intervienen en este sistema porque toda la memoria física y Swap usan marcos fijos idénticos de <code>4 KB</code> (sin fragmentación externa). Si la página víctima tiene <code>M = 1</code>, se ejecuta <strong>Swap-out</strong> hacia disco antes de reasignar el marco.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LÁMINA 5: ARQUITECTURA, INTERFAZ Y DEMO ==================== -->
+    <section class="slide" data-index="4">
+      <div class="slide-inner">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Arquitectura Modular, Visualización y Pruebas</h2>
+            <p class="section-subtitle">38 clases en 6 paquetes desacoplados, 29 pruebas automatizadas JUnit 5 y versión portable para Windows.</p>
+          </div>
+        </div>
+
+        <div class="arch-grid">
+          <div class="card">
+            <h3>Paquetes del Proyecto (<code>uni.edu.pe.*</code>)</h3>
+            <div class="pkg-list">
+              <div class="pkg-card">
+                <div class="pkg-name">model</div>
+                <div class="pkg-desc"><code>PCB</code>, <code>PageTableEntry</code>, máquina estricta de <code>5</code> estados, <code>3</code> segmentos, <code>6</code> dispositivos y <code>EventoIO</code>.</div>
+              </div>
+              <div class="pkg-card">
+                <div class="pkg-name">hardware</div>
+                <div class="pkg-desc"><code>MemoriaRAM</code> (1 MB), <code>MMU</code> con <code>PTBR</code>, <code>CPU</code> con <code>quantumRestante</code> y excepciones de hardware.</div>
+              </div>
+              <div class="pkg-card">
+                <div class="pkg-name">memory</div>
+                <div class="pkg-desc"><code>MemoryManager</code> (Bitmap 256), <code>SwapManager</code> (ranuras 4 KB) y los 4 algoritmos de reemplazo.</div>
+              </div>
+              <div class="pkg-card">
+                <div class="pkg-name">scheduler</div>
+                <div class="pkg-desc"><code>CPUScheduler</code> (6 modos), <code>Dispatcher</code> (Context Switch) y <code>AlgoritmoPlanificacion</code>.</div>
+              </div>
+              <div class="pkg-card">
+                <div class="pkg-name">kernel</div>
+                <div class="pkg-desc"><code>MotorSO</code> (ciclo por ticks + ISR + 80/20 + aborts), <code>IOManager</code>, <code>GeneradorProcesos</code> y <code>MetricasSistema</code>.</div>
+              </div>
+              <div class="pkg-card">
+                <div class="pkg-name">gui</div>
+                <div class="pkg-desc">5 paneles Swing + FlatLaf oscuro, secciones colapsables, matriz 16×16 con tooltips y tabla prioritaria de <code>Disco_Swap</code>.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Qué Veremos Ahora en la Demostración en Vivo</h3>
+            <ul class="check-list">
+              <li><span class="check-badge">✓</span><span><strong>Arranque limpio:</strong> marcos <code>0..3</code> pintados en rojo para <code>PID 0</code> y <code>PID 1</code> desde el Tick 0.</span></li>
+              <li><span class="check-badge">✓</span><span><strong>Pure Demand Paging:</strong> admisión de procesos con <code>0/N</code> marcos en RAM y <em>Page Fault</em> inmediato en página <code>0</code> al entrar a CPU.</span></li>
+              <li><span class="check-badge">✓</span><span><strong>Inspección interactiva:</strong> tooltips en la matriz <code>16×16</code> (<code>V/M/R</code>, FIFO/LRU, dirección física), tabla FIFO dedicada de <code>Disco_Swap</code> y secciones colapsables.</span></li>
+              <li><span class="check-badge">✓</span><span><strong>Trazabilidad en consola:</strong> cada tick reporta <code>[LECTURA]</code> o <code>[ESCRITURA -> M=1]</code>, <code>IO_COMPLETE</code>, apropiaciones, <code>Reloj NRU</code> y <code>ABORT 0.5%</code>.</span></li>
+              <li><span class="check-badge">✓</span><span><strong>Calidad verificada:</strong> <code>29/29</code> pruebas JUnit 5 aprobadas y paquete ejecutable <code>SimuladorSO.exe</code> con Java 21 embebido.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Barra inferior de navegación -->
+  <footer class="footer-bar">
+    <span class="hint-text" id="slideStatusText">Lámina 1 / 5 · Usa ← → para cambiar de lámina</span>
+    <div class="progress-wrap"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="nav-group">
+      <button class="nav-btn" id="btnPrevSlide">← Anterior</button>
+      <button class="nav-btn primary" id="btnNextSlide">Siguiente →</button>
+    </div>
+  </footer>
+
+<script>
+  // ==================== DATOS DE LOS 11 NODOS DEL DIAGRAMA ====================
+  const NODES_DATA = [
+    {
+      id: "so",
+      num: 1,
+      title: "Proceso Creado por el SO (Arranque del Kernel)",
+      module: "GeneradorProcesos.crearProcesosKernel() + MemoryManager.inicializarKernel()",
+      lead: "Al arrancar el simulador se crean automáticamente 2 procesos residentes del Sistema Operativo. Elegimos exactamente estos dos porque representan el núcleo mínimo clásico de un SO multitarea (estilo UNIX):",
+      bullets: [
+        "<strong>PID 0 — Idle / System:</strong> proceso ocioso que representa a la CPU cuando todos los procesos de usuario están bloqueados en E/S o Disco_Swap (permite medir correctamente el % de utilización de CPU).",
+        "<strong>PID 1 — Init / Core:</strong> proceso raíz del arranque del sistema encargado de sostener la base del entorno de ejecución.",
+        "Ambos ocupan de forma permanente los <strong>4 primeros marcos físicos (0 al 3 = 16 KB)</strong> en la RAM con bit de validez <code>V = 1</code> desde el Tick 0.",
+        "<strong>Protección total:</strong> nunca sufren <em>Page Faults</em>, están excluidos del reemplazo global (<code>4..255</code>) y no pueden ser liberados."
+      ],
+      specsTitle: "Parámetros de los 2 Procesos Kernel",
+      specs: [
+        ["PID 0 (Idle / System)", "8 KB (2 págs TEXT) → Marcos #0 y #1"],
+        ["PID 1 (Init / Core)", "8 KB (2 págs TEXT) → Marcos #2 y #3"],
+        ["Rango físico Kernel", "0x00000 a 0x03FFF (16 KB fijos)"],
+        ["Segmentos DATA / S-H", "0% / 0% (solo código residente)"],
+        ["Estado en matriz RAM", "Rojo (K0 / K1) — Inamovible"]
+      ]
+    },
+    {
+      id: "usuario",
+      num: 2,
+      title: "Proceso Ingresado por USUARIO (Lote 20 y Manual)",
+      module: "GeneradorProcesos + DialogoCrearProceso",
+      lead: "Los procesos de usuario nacen desde el PID 2 en adelante mediante dos vías en el Panel 1: un generador automático controlado de 20 procesos y un formulario de creación manual para pruebas de estrés.",
+      bullets: [
+        "<strong>Botón «Generar 20»:</strong> sortea 20 procesos variados (Shell, Compilador, Navegador, BaseDatos, etc.) dentro de rangos controlados para observar concurrencia, E/S y fallos.",
+        "<strong>Botón «Crear Manual»:</strong> permite ingresar nombre, tamaño de ejecutable <code>TEXT</code>, <code>Burst Time</code>, prioridad, porcentajes de <code>DATA</code> y <code>STACK_HEAP</code> y elegir si genera interrupciones de E/S.",
+        "Cada proceso recibe al crearse entre <strong>5 y 10 interrupciones de E/S programadas</strong> distribuidas a lo largo de su ráfaga útil (<code>1 .. burst - 1</code>), eligiendo al azar uno de los 5 periféricos de usuario."
+      ],
+      specsTitle: "Límites y Rangos Implementados",
+      specs: [
+        ["Burst Time (ticks CPU)", "Lote: 10..50  |  Manual: 1..200 (def. 25)"],
+        ["Tamaño Ejecutable TEXT", "Lote: 20..160 KB  |  Manual: 4..1024 KB"],
+        ["% DATA / % STACK_HEAP", "Lote: 10–30% / 15–35%  |  Manual: 0..100%"],
+        ["Prioridad (1 = máxima)", "1 (alta) a 5 (baja)"],
+        ["Interrupciones de E/S", "5 a 10 eventos (duración 5..20 ticks c/u)"]
+      ]
+    },
+    {
+      id: "ingreso",
+      num: 3,
+      title: "Módulo de Creación e Ingreso (Job Scheduler + Memory Manager)",
+      module: "MotorSO.admitirProcesosNuevos() + MemoryManager.admitirProcesoPorDemanda()",
+      lead: "Todo proceso de usuario en estado NUEVO pasa por este módulo combinado antes de poder competir por la CPU. Aquí se construye su memoria virtual y se aplica Paginación por Demanda Pura.",
+      bullets: [
+        "<strong>División por segmentos sin mezclar páginas:</strong> calcula por separado las páginas de <code>TEXT</code>, <code>DATA</code> y <code>STACK_HEAP</code> (redondeo <code>ceil</code> en bloques de 4 KB).",
+        "<strong>Respaldo completo en Swap:</strong> <code>SwapManager</code> reserva una ranura de 4 KB por cada página virtual del proceso en <code>Disco_Swap</code> (espacio amplio sin First/Best/Worst Fit).",
+        "<strong>Pure Demand Paging:</strong> todas las entradas de la Tabla de Páginas nacen con <code>presente = false (V=0)</code> y <code>marcoId = null</code>.",
+        "El proceso transiciona <code>NUEVO → LISTO</code> ocupando <strong>0 marcos en RAM física</strong>; el Bitmap de RAM no se toca en esta etapa."
+      ],
+      specsTitle: "Ejemplo Real de Admisión (100 KB)",
+      specs: [
+        ["TEXT (100% ejecutable)", "100 KB → 25 páginas (IDs 0..24)"],
+        ["DATA (+20%)", "20 KB → 5 páginas (IDs 25..29)"],
+        ["STACK_HEAP (+30%)", "30 KB → 8 páginas (IDs 30..37)"],
+        ["Total en Disco_Swap", "150 KB virtuales → 38 páginas"],
+        ["Marcos en RAM al entrar", "0 marcos (carga bajo demanda)"]
+      ]
+    },
+    {
+      id: "cola_procesos",
+      num: 4,
+      title: "Cola de PROCESOS — Estructura del PCB y Tabla de Páginas",
+      module: "PCB + PageTableEntry + EstadoProceso",
+      lead: "Cada proceso admitido se registra en la lista global del sistema con su Bloque de Control de Proceso (PCB), gobernado por una máquina estricta de 5 estados y propietario de su Tabla de Páginas.",
+      bullets: [
+        "<strong>Identidad y CPU:</strong> <code>pid</code>, <code>nombre</code>, <code>estado</code> (<code>NUEVO, LISTO, EJECUTANDO, BLOQUEADO, TERMINADO</code>), <code>burstTotal</code>, <code>burstRestante</code>, <code>prioridad</code> y registro lógico <code>pcVirtual</code> (inicia en <code>0x0000</code>).",
+        "<strong>Tabla de Páginas (<code>List&lt;PageTableEntry&gt;</code>):</strong> un registro por cada página virtual del proceso indicando su segmento, residencia en RAM, marco físico y metadatos de reemplazo.",
+        "<strong>Métricas y E/S:</strong> lista ordenada de <code>EventoIO</code>, <code>tiempoLlegada</code>, <code>tiempoInicio</code>, <code>tiempoFinal</code>, <code>tiempoEspera</code>, <code>pageFaults</code>, <code>accesosMemoria</code> y <code>Turnaround</code>."
+      ],
+      specsTitle: "Campos de cada PageTableEntry (PTE)",
+      specs: [
+        ["paginaId / tipoSegmento", "0 .. totalPáginas-1 | TEXT, DATA, STACK_HEAP"],
+        ["presente (Bit V/i)", "true = en RAM | false = en Swap"],
+        ["marcoId", "0..255 si presente, null si ausente"],
+        ["modificado (Bit M)", "Dirty bit: 1 si recibió escritura"],
+        ["referenciado (Bit R)", "1 si fue accedida (2da Oport. y NRU)"],
+        ["Timestamps", "llegadaRam (FIFO) y ultimoAcceso (LRU)"]
+      ]
+    },
+    {
+      id: "cola_listos",
+      num: 5,
+      title: "Cola de Listos PCB (Ready Queue)",
+      module: "CPUScheduler.colaListos",
+      lead: "Aloja todos los procesos en estado LISTO que ya tienen su PCB inicializado y su imagen virtual respaldada en Swap, esperando recibir turno de CPU.",
+      bullets: [
+        "Implementada como una estructura enlazada sin duplicados donde nuevos admitidos y procesos recién despertados de E/S o <code>Disco_Swap</code> ingresan al final.",
+        "En cada tick del reloj, todos los procesos que permanecen aguardando en esta cola incrementan <code>tiempoEspera += 1</code> para el cálculo en vivo del tiempo de espera medio.",
+        "En el Panel 4 de la interfaz se visualiza ordenada con el <code>burstRestante</code> de cada proceso (ej. <code>P4(10t)</code>) para verificar fácilmente las decisiones de <code>SJF</code> y <code>SRTF</code>."
+      ],
+      specsTitle: "Reglas de Entrada a LISTO",
+      specs: [
+        ["Desde NUEVO", "Admitido por Job Scheduler (0 marcos RAM)"],
+        ["Desde EJECUTANDO", "Fin de Quantum (RR) o apropiación"],
+        ["Desde BLOQUEADO", "Interrupción IO_COMPLETE (E/S o Swap)"],
+        ["Métrica acumulada", "tiempoEspera++ por cada tick en cola"]
+      ]
+    },
+    {
+      id: "planificador",
+      num: 6,
+      title: "Módulo Encargado de Planificar (Corto Plazo)",
+      module: "CPUScheduler + AlgoritmoPlanificacion",
+      lead: "Decide qué proceso de la Cola de Listos merece la CPU y si un proceso recién llegado o despertado debe desalojar inmediatamente al proceso que está ejecutando.",
+      bullets: [
+        "Soporta las <strong>6 modalidades</strong> solicitadas: <strong>FCFS</strong>, <strong>SJF</strong> (no apropiativo), <strong>SRTF</strong> (SJF apropiativo), <strong>Round Robin</strong>, <strong>Prioridades No Apropiativo</strong> y <strong>Prioridades Apropiativo</strong>.",
+        "Ante empates de ráfaga restante (<code>SJF/SRTF</code>) o de prioridad (<code>1..5</code>), aplica comparación estricta (<code>&lt;</code>) para desempatar siempre por orden de llegada FIFO.",
+        "Permite alternar política y valor de <code>Quantum</code> (<code>1..25</code>) en caliente desde el Panel 1."
+      ],
+      specsTitle: "Resumen de Decisión por Política",
+      specs: [
+        ["FCFS / Round Robin", "Toma el frente FIFO de colaListos"],
+        ["SJF / SRTF", "Escoge menor burstRestante"],
+        ["Prioridades (1 > 5)", "Escoge menor entero de prioridad"],
+        ["Apropiativos llegada", "SRTF y Prioridades Apropiativo"],
+        ["Apropiativo tiempo", "Round Robin (quantum_timer == 0)"]
+      ]
+    },
+    {
+      id: "dispatcher",
+      num: 7,
+      title: "Módulo Encargado de Otorgar CPU (Dispatcher)",
+      module: "Dispatcher",
+      lead: "Ejecuta el cambio de contexto (Context Switch) de forma atómica y sincronizada entre el PCB, la CPU simulada y la MMU, haciendo cumplir estrictamente la máquina de 5 estados.",
+      bullets: [
+        "<strong>Al entrar un proceso a CPU:</strong> cambia estado <code>LISTO → EJECUTANDO</code>, registra <code>tiempoInicio</code> en su primera vez, carga <code>pcVirtual</code> y <code>quantum</code> en <code>CPU</code>, y actualiza el registro <strong><code>PTBR</code> de la MMU</strong>.",
+        "<strong>Al salir de CPU:</strong> guarda el <code>pcVirtual</code> actualizado de vuelta en el PCB, limpia el <code>PTBR</code> de la MMU y transiciona el proceso a <code>LISTO</code>, <code>BLOQUEADO</code> o <code>TERMINADO</code>.",
+        "Si un proceso se bloquea antes de terminar su quantum en Round Robin, al volver a ser despachado recibe un quantum completo reiniciado."
+      ],
+      specsTitle: "Operaciones del Dispatcher",
+      specs: [
+        ["despachar()", "LISTO → EJECUTANDO | carga PC + PTBR"],
+        ["desalojarAColaListos()", "EJECUTANDO → LISTO (Quantum / SRTF / Prio)"],
+        ["bloquearProcesoActivo()", "EJECUTANDO → BLOQUEADO (PageFault / E/S)"],
+        ["finalizarProcesoActivo()", "EJECUTANDO → TERMINADO (normal / abort)"],
+        ["Contador global", "totalCambiosContexto mostrado en Panel 1"]
+      ]
+    },
+    {
+      id: "cpu",
+      num: 8,
+      title: "CPU + Hardware MMU (Ejecución y Traducción por Tick)",
+      module: "CPU + MMU + MemoriaRAM + MotorSO.ejecutarCicloCpu()",
+      lead: "Cada tick representa 1 ciclo de instrucción (4 bytes). La dirección virtual se decide al vuelo con la regla 80/20 y pasa síncronamente por la MMU antes de consumir ráfaga.",
+      bullets: [
+        "<strong>Regla 80/20 al vuelo (sin pre-guardar ticks):</strong> <code>80%</code> ejecuta secuencialmente en <code>TEXT</code> (<code>PC = PC + 4</code>, solo lectura); el <code>20%</code> restante reparte <code>50% JUMP</code> en <code>TEXT</code>, <code>25% DATA</code> y <code>25% STACK_HEAP</code> (con 50% de escritura que activa <code>M = 1</code>).",
+        "<strong>Traducción MMU:</strong> calcula <code>p = dir / 4096</code> y <code>d = dir % 4096</code>. Si <code>V = 1</code> (<em>Page Hit</em>), obtiene <code>dirFísica = marco×4096 + d</code>, marca <code>R = 1</code>, actualiza <code>ultimoAcceso</code> y descuenta <code>1</code> tick de <code>burstRestante</code>.",
+        "<strong>Reintento fiel tras Page Fault:</strong> si <code>V = 0</code>, no descuenta burst ni mueve <code>PC</code>; guarda esa operación pendiente y la reintenta exactamente igual al regresar de Swap."
+      ],
+      specsTitle: "Hardware RAM y Aritmética MMU",
+      specs: [
+        ["RAM Física", "1 MB = 256 marcos × 4096 bytes"],
+        ["Rango Físico", "0x00000 a 0xFFFFF (20 bits)"],
+        ["Tamaño instrucción", "4 bytes (PC avanza 0x0000 → 0x0004…)"],
+        ["Protección MMU", "ViolacionSegmentacionException si p ≥ total"],
+        ["Consola por tick", "Reporta [LECTURA] o [ESCRITURA -> M=1]"]
+      ]
+    },
+    {
+      id: "cola_es",
+      num: 9,
+      title: "Cola de Eventos de E/S (6 Dispositivos FIFO)",
+      module: "IOManager + DispositivoIO + SolicitudIO",
+      lead: "Gestiona las colas independientes de todos los dispositivos donde esperan los procesos bloqueados. En cada tick, cada controlador descuenta 1 tick exclusivamente al proceso al frente de su cola FIFO.",
+      bullets: [
+        "<strong>5 Periféricos de Usuario:</strong> <code>Teclado</code>, <code>Pantalla</code>, <code>Disco_Archivos</code>, <code>Impresora</code> y <code>Puerto_Red</code> (latencia <code>5..20</code> ticks por syscall programada).",
+        "<strong>1 Dispositivo de Paginación dedicado (<code>Disco_Swap</code>):</strong> atiende los <em>Swap-in</em> originados por fallos de página (latencia fija de <code>5</code> ticks por defecto, configurable de <code>1</code> a <code>20</code>).",
+        "Mientras un proceso espera en <code>Disco_Swap</code> o en un periférico, la CPU nunca se congela: continúa atendiendo a los demás procesos de la Cola de Listos."
+      ],
+      specsTitle: "Visualización en Panel 4",
+      specs: [
+        ["Disco_Swap prioritario", "Tabla FIFO con #1 ACTIVO, PID, Pág, Marco y Ticks"],
+        ["Periféricos de usuario", "5 filas FIFO con contador y tooltip completo"],
+        ["Orden de atención", "FIFO estricto por canal (1 proceso a la vez)"],
+        ["Al llegar a 0 ticks", "Levanta interrupción IO_COMPLETE"]
+      ]
+    },
+    {
+      id: "eventos_varios",
+      num: 10,
+      title: "Eventos Varios: TIMER, Aborts, Page Fault y Terminación",
+      module: "MotorSO + CPU + MMU",
+      lead: "Agrupa todas las interrupciones internas, trampas de hardware y excepciones de software que alteran o concluyen el flujo normal de un proceso en CPU.",
+      bullets: [
+        "<strong>TIMER de Quantum (Round Robin):</strong> cuando <code>quantumRestante</code> llega a 0 tras un tick útil, expulsa el proceso al final de la Cola de Listos.",
+        "<strong>Reloj periódico NRU:</strong> cada <code>10</code> ticks del sistema reinicia <code>bit_R = 0</code> en todas las páginas residentes de usuario (sin tocar Kernel <code>0..3</code>).",
+        "<strong>Aborts fatales (0.5%):</strong> en cada tick útil en CPU existe <code>0.5%</code> de probabilidad de excepción fatal (<code>SIGSEGV</code> / <code>SIGILL</code>), finalizando el proceso con error y liberando su RAM y Swap.",
+        "<strong>Page Fault Trap y Terminación normal:</strong> la MMU lanza <code>PageFaultException</code> si <code>V=0</code>; el proceso concluye normalmente si <code>burstRestante == 0</code> o si un <code>JUMP</code> alcanza la última instrucción del segmento <code>TEXT</code>."
+      ],
+      specsTitle: "Resumen de Disparadores",
+      specs: [
+        ["Quantum RR", "Defecto 4 ticks (configurable 1..25)"],
+        ["Reloj NRU", "Cada 10 ticks limpia bit_R = 0"],
+        ["Tasa de Abort", "0.5% por Page Hit (random() < 0.005)"],
+        ["Fin normal (2 vías)", "Burst 100% o fin lógico del segmento TEXT"]
+      ]
+    },
+    {
+      id: "senales",
+      num: 11,
+      title: "Módulo Encargado de Administrar Señales (ISR del Kernel)",
+      module: "MotorSO (ISR) + MemoryManager (Reemplazo Global)",
+      lead: "Centraliza la respuesta del Kernel ante cada señal de hardware o dispositivo: completa transferencias de memoria, decide reemplazos globales cuando la RAM está llena y despierta procesos hacia la Cola de Listos.",
+      bullets: [
+        "<strong>Atención de Page Fault (2 fases):</strong> al fallar, reserva un marco libre en <code>4..255</code> (<code>RESERVADO_SWAP_IN</code>) o ejecuta reemplazo global (<strong>FIFO</strong>, <strong>Segunda Oportunidad</strong>, <strong>NRU</strong> o <strong>LRU</strong>) haciendo <strong>Swap-out</strong> si la víctima tenía <code>M = 1</code>.",
+        "<strong>ISR de <code>IO_COMPLETE</code> en <code>Disco_Swap</code>:</strong> carga los 4 KB en <code>MemoriaRAM</code>, activa <code>V = 1</code> y <code>marcoId</code> en la PTE, pasa el marco a <code>OCUPADO</code> y transiciona <code>BLOQUEADO → LISTO</code>.",
+        "<strong>ISR de <code>IO_COMPLETE</code> en Periféricos:</strong> despierta <code>BLOQUEADO → LISTO</code> y dispara evaluación inmediata de apropiación si la política es <code>SRTF</code> o <code>Prioridades Apropiativo</code>."
+      ],
+      specsTitle: "Políticas Coordinadas por las ISR",
+      specs: [
+        ["Reemplazo Global", "FIFO, Segunda Oportunidad, NRU, LRU"],
+        ["Pool de víctimas", "Solo marcos 4..255 OCUPADOS (nunca 0..3)"],
+        ["Dirty Bit (M = 1)", "Ejecuta Swap-out automático antes de limpiar"],
+        ["Salida hacia Listos", "Reencola en CPUScheduler + evalúa desalojo"]
+      ]
+    }
+  ];
+
+  // ==================== LÓGICA DE NAVEGACIÓN DE LÁMINAS ====================
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const pills = Array.from(document.querySelectorAll(".pill-btn"));
+  const progressFill = document.getElementById("progressFill");
+  const slideStatusText = document.getElementById("slideStatusText");
+  const btnPrevSlide = document.getElementById("btnPrevSlide");
+  const btnNextSlide = document.getElementById("btnNextSlide");
+
+  let currentSlide = 0;
+
+  function goToSlide(index) {
+    if (index < 0 || index >= slides.length) return;
+    currentSlide = index;
+    slides.forEach((s, i) => {
+      s.classList.remove("active", "prev");
+      if (i === currentSlide) s.classList.add("active");
+      else if (i < currentSlide) s.classList.add("prev");
+    });
+    pills.forEach((p, i) => p.classList.toggle("active", i === currentSlide));
+    progressFill.style.width = (((currentSlide + 1) / slides.length) * 100) + "%";
+    slideStatusText.textContent = `Lámina ${currentSlide + 1} / ${slides.length} · Usa ← → para cambiar de lámina (o clic en nodos en Lámina 2)`;
+    btnPrevSlide.disabled = currentSlide === 0;
+    btnNextSlide.disabled = currentSlide === slides.length - 1;
+  }
+
+  pills.forEach(btn => btn.addEventListener("click", () => goToSlide(Number(btn.dataset.slide))));
+  btnPrevSlide.addEventListener("click", () => goToSlide(currentSlide - 1));
+  btnNextSlide.addEventListener("click", () => goToSlide(currentSlide + 1));
+
+  document.getElementById("btnFullscreen").addEventListener("click", () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen().catch(() => {});
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target && e.target.isContentEditable) return;
+    if (e.key === "ArrowRight") goToSlide(currentSlide + 1);
+    else if (e.key === "ArrowLeft") goToSlide(currentSlide - 1);
+    else if (e.key === "ArrowDown" && currentSlide === 1) selectNodeByIndex((currentNodeIdx + 1) % NODES_DATA.length);
+    else if (e.key === "ArrowUp" && currentSlide === 1) selectNodeByIndex((currentNodeIdx - 1 + NODES_DATA.length) % NODES_DATA.length);
+    else if (e.key.toLowerCase() === "f") document.getElementById("btnFullscreen").click();
+  });
+
+  // ==================== LÓGICA DEL DIAGRAMA INTERACTIVO (LÁMINA 2) ====================
+  let currentNodeIdx = 0;
+  const svgNodes = Array.from(document.querySelectorAll(".svg-node"));
+  const svgEdges = Array.from(document.querySelectorAll(".svg-edge"));
+  const detailPanel = document.getElementById("nodeDetailPanel");
+  const nodeCounterBadge = document.getElementById("nodeCounterBadge");
+
+  function renderNodeDetail(node) {
+    const specsRows = node.specs.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+    const bulletsHtml = node.bullets.map(b => `<li>${b}</li>`).join("");
+    detailPanel.innerHTML = `
+      <div class="detail-header">
+        <div class="detail-title-group">
+          <div class="detail-num">${node.num}</div>
+          <div class="detail-title">${node.title}</div>
+        </div>
+        <div class="detail-module-tag">${node.module}</div>
+      </div>
+      <div class="detail-grid">
+        <div>
+          <p class="detail-lead">${node.lead}</p>
+          <ul class="bullet-list">${bulletsHtml}</ul>
+        </div>
+        <div class="spec-box">
+          <div class="spec-box-title">${node.specsTitle}</div>
+          <table class="spec-table">${specsRows}</table>
+        </div>
+      </div>
+    `;
+    nodeCounterBadge.textContent = `Nodo ${node.num} de ${NODES_DATA.length}`;
+  }
+
+  function selectNodeByIndex(idx) {
+    currentNodeIdx = idx;
+    const activeNode = NODES_DATA[idx];
+    const activeId = activeNode.id;
+
+    // Resaltar nodo y sus vecinos conectados
+    const connected = new Set([activeId]);
+    svgEdges.forEach(edge => {
+      const from = edge.dataset.from;
+      const to = edge.dataset.to;
+      const isHit = (from === activeId || to === activeId);
+      edge.classList.toggle("highlighted", isHit);
+      edge.classList.toggle("dimmed", !isHit);
+      edge.setAttribute("marker-end", isHit ? "url(#arrowActive)" : "url(#arrow)");
+      if (edge.hasAttribute("marker-start")) {
+        edge.setAttribute("marker-start", isHit ? "url(#arrowActive)" : "url(#arrow)");
+      }
+      if (isHit) {
+        connected.add(from);
+        connected.add(to);
+      }
+    });
+
+    svgNodes.forEach(g => {
+      const id = g.dataset.node;
+      g.classList.toggle("selected", id === activeId);
+      g.classList.toggle("dimmed", !connected.has(id));
+    });
+
+    renderNodeDetail(activeNode);
+  }
+
+  svgNodes.forEach(g => {
+    g.addEventListener("click", () => {
+      const idx = NODES_DATA.findIndex(n => n.id === g.dataset.node);
+      if (idx !== -1) selectNodeByIndex(idx);
+    });
+  });
+
+  document.getElementById("btnPrevNode").addEventListener("click", () => {
+    selectNodeByIndex((currentNodeIdx - 1 + NODES_DATA.length) % NODES_DATA.length);
+  });
+  document.getElementById("btnNextNode").addEventListener("click", () => {
+    selectNodeByIndex((currentNodeIdx + 1) % NODES_DATA.length);
+  });
+
+  // ==================== CALCULADORA INTERACTIVA MMU (LÁMINA 3) ====================
+  const rngTextKb = document.getElementById("rngTextKb");
+  const rngPctData = document.getElementById("rngPctData");
+  const rngPctSh = document.getElementById("rngPctSh");
+  const rngDirVirt = document.getElementById("rngDirVirt");
+  const rngMarco = document.getElementById("rngMarco");
+
+  function updateCalculator() {
+    const tamTextKb = Number(rngTextKb.value);
+    const pctData = Number(rngPctData.value);
+    const pctSh = Number(rngPctSh.value);
+
+    const tamDataKb = Math.ceil(tamTextKb * (pctData / 100.0));
+    const tamShKb = Math.ceil(tamTextKb * (pctSh / 100.0));
+    const tamTotalKb = tamTextKb + tamDataKb + tamShKb;
+
+    const pText = Math.ceil(tamTextKb / 4.0);
+    const pData = Math.ceil(tamDataKb / 4.0);
+    const pSh = Math.ceil(tamShKb / 4.0);
+    const pTotal = pText + pData + pSh;
+
+    document.getElementById("valTextKb").textContent = tamTextKb + " KB";
+    document.getElementById("valPctData").textContent = pctData + "%";
+    document.getElementById("valPctSh").textContent = pctSh + "%";
+
+    document.getElementById("barText").style.width = ((pText / pTotal) * 100).toFixed(1) + "%";
+    document.getElementById("barText").textContent = `TEXT (${pText})`;
+    document.getElementById("barData").style.width = ((pData / pTotal) * 100).toFixed(1) + "%";
+    document.getElementById("barData").textContent = `DATA (${pData})`;
+    document.getElementById("barSh").style.width = ((pSh / pTotal) * 100).toFixed(1) + "%";
+    document.getElementById("barSh").textContent = `S/H (${pSh})`;
+
+    document.getElementById("outText").textContent = `${tamTextKb} KB → ${pText} págs (IDs 0..${pText - 1})`;
+    document.getElementById("outData").textContent = `${tamDataKb} KB → ${pData} págs (IDs ${pText}..${pText + pData - 1})`;
+    document.getElementById("outSh").textContent = `${tamShKb} KB → ${pSh} págs (IDs ${pText + pData}..${pTotal - 1})`;
+    document.getElementById("outTotal").textContent = `${tamTotalKb} KB virtuales → ${pTotal} páginas (0 en RAM al inicio)`;
+
+    const maxVirtByte = (pTotal * 4096) - 4;
+    rngDirVirt.max = String(maxVirtByte);
+    if (Number(rngDirVirt.value) > maxVirtByte) rngDirVirt.value = String(maxVirtByte);
+
+    const dirVirt = Number(rngDirVirt.value);
+    const marco = Number(rngMarco.value);
+    const pag = Math.floor(dirVirt / 4096);
+    const off = dirVirt % 4096;
+    const dirPhys = (marco * 4096) + off;
+
+    let segLabel = "TEXT (solo lectura, M = 0)";
+    if (pag >= pText && pag < pText + pData) segLabel = "DATA (lectura / escritura M)";
+    else if (pag >= pText + pData) segLabel = "STACK_HEAP (lectura / escritura M)";
+
+    const virtHex = "0x" + dirVirt.toString(16).toUpperCase().padStart(dirVirt > 0xFFFF ? 5 : 4, "0");
+    const physHex = "0x" + dirPhys.toString(16).toUpperCase().padStart(5, "0");
+
+    document.getElementById("valDirVirt").textContent = `${dirVirt} (${virtHex})`;
+    document.getElementById("valMarco").textContent = `Marco #${marco}`;
+    document.getElementById("outPag").textContent = `p = ${pag}`;
+    document.getElementById("outOff").textContent = `d = ${off} bytes`;
+    document.getElementById("outSeg").textContent = segLabel;
+    document.getElementById("outPhys").textContent = `${physHex} (${dirPhys})`;
+  }
+
+  [rngTextKb, rngPctData, rngPctSh, rngDirVirt, rngMarco].forEach(el => {
+    el.addEventListener("input", updateCalculator);
+  });
+
+  // ==================== PESTAÑAS DE LÁMINA 4 ====================
+  const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+  const tabPanes = Array.from(document.querySelectorAll(".tab-pane"));
+  tabBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      tabBtns.forEach(b => b.classList.remove("active"));
+      tabPanes.forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  // Inicializar estado
+  goToSlide(0);
+  selectNodeByIndex(0);
+  updateCalculator();
+</script>
+</body>
+</html>
